@@ -1,0 +1,24 @@
+{
+ "schema": "grim-dynasty-r1-terrain-render-diagnosis-v1",
+ "status": "the user is right that the terrain render is wrong, and the diagnosis shows why the approach itself was wrong",
+ "what_the_user_observed": "a triangle with a sharp corner pointing at screen centre, with fragmented faces and scrambled UV, whereas the real game fills the screen with terrain",
+ "diagnosis_steps": {
+  "index_structure_checked": "tag 5 sits at 348412 with payload 17896 and 2974 faces. u16 needs 17844 bytes, leaving 52 for the face group header, which is the same shape as the cliff mesh I verified before, so the index framing is right",
+  "vertex_block_checked": "vertex start 92 plus 6220 times stride 56 equals 348412, exactly the end of the tag 4 payload, so the vertex block is exactly right",
+  "normal_agreement": "face normals agree with vertex normals only 40.5 percent of the time, against 99.8 percent on the character mesh. But scanning every index start offset from 0 to 200 bytes gave 0.406 for all of them, identical, and none produced any oversized triangle. So this is not a bad index buffer: the agreement metric simply does not apply to rough rock, whose faces point in many directions",
+  "shape_of_the_asset": "the vertex radii from the centre are 2.90 at the minimum, 7.94 at the median and 12.34 at the maximum, meaning there is no geometry near the centre. The mesh is an arched shell, not a slab",
+  "why_the_picture_looked_like_a_spike": "I placed the figure at the highest point near the middle, y equals 9.51, and framed it from 9 units away at a 40 degree pitch. From inside the shell, the shell wall subtends the view as a wedge and the near faces clip through, which produces exactly the sharp-cornered fragment the user saw"
+ },
+ "the_real_point": {
+  "asset_size": "this terrain block measures 19.8 by 19.3 by 17.9 units",
+  "framing_result": "framing it from 30, 45 and 60 units covers only 8.1, 4.0 and 2.5 percent of the frame respectively, which is the opposite of filling the screen",
+  "conclusion": "a single shipped rock or cliff model cannot fill the screen the way the game does, because the game's ground is a heightfield drawn across the whole visible area, and these models are decorations sitting on it"
+ },
+ "what_I_should_have_done": "stand the figure on the recovered heightfield, as in the earlier body_on_ground renders, and use these rock models as scenery beside it rather than as the floor",
+ "honest_summary": "the earlier renders that used a constructed heightfield for the floor were closer to the game's structure than this rock-based attempt, even though their height values were not the shipped ones. This attempt used genuine shipped geometry but put it in a role it does not play.",
+ "artifacts": [
+  "wide_30.png",
+  "wide_45.png",
+  "wide_60.png, kept only as evidence of the framing measurement"
+ ]
+}

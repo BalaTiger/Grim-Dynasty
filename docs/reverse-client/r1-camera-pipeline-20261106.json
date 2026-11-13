@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-camera-pipeline-v1",
+ "status": "camera layer split identified; target/offset/yaw/zoom fields recovered; view matrix builder decoded",
+ "two_camera_classes": {
+  "GameCamera (Game.dll)": "the control layer. Owns yaw at +0x59C, a zoom that SetZoom normalises into +0x580, a clamped target offset triple at +0x55C/+0x560/+0x564, a target WorldVec3 at +0x120, a shake state at +0x598 with a countdown at +0x138.",
+  "WorldCamera (Engine.dll)": "the view layer. Exposes SetCameraDistance, SetCameraPitch, SetCameraFOV, near and far plane accessors, GetCameraYaw, and builds the view through WorldCoords::LookAt 0x22a1e0."
+ },
+ "view_matrix_builder": {
+  "function": "WorldCoords::LookAt 0x22a1e0, 855 bytes",
+  "input_worldvec3_layout": "the routine reads coordinates at +0x3C, +0x40 and +0x44 of a WorldVec3, so a WorldVec3 carries its position at +0x3C",
+  "output_matrix_layout": {
+   "+0x00": "translation, copied straight from the source coords",
+   "+0x10": "eight more bytes copied from the source",
+   "+0x18": "axis X, normalised in place",
+   "+0x24": "axis Y, normalised in place",
+   "+0x30": "axis Z, normalised in place"
+  },
+  "method": "for each of the three axes the routine computes the squared length by multiplying and adding the components, takes the square root, divides and writes the normalised components back, then copies the translation into the front of the result. That is a standard 3x3 rotation plus translation view matrix."
+ },
+ "camera_to_screen": "Camera::GetCameraToScreenMatrix 0x45cc0 is a 54 byte wrapper: it stores two 1.0f values and a zero, then tail calls 0x10040, so the projection maths lives in 0x10040, which I have not decoded yet.",
+ "camera_shake": "GameCamera::Update 0x2bf870 turned out to be the shake decay path, not the view computation: it counts down +0x138, branches on a mode at +0x598, calls sine and cosine, and accumulates into the yaw at +0x59C. The actual per frame view build sits elsewhere.",
+ "confidence": "high for the field map of GameCamera and for the LookAt matrix layout, because the code that reads and writes them is explicit. Medium for which value pair is the true zoom range, since the constructor writes 150.0 and 1.0 while the clamp uses 40.0 and 15.0.",
+ "open": [
+  "the projection maths in 0x10040",
+  "where WorldCamera distance and pitch are applied to produce the eye position",
+  "how GameCamera drives WorldCamera each frame"
+ ]
+}

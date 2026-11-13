@@ -1,0 +1,24 @@
+{
+ "schema": "grim-dynasty-r1-terrain-load-format-v1",
+ "status": "terrain load format and height interpolation both decoded",
+ "Terrain::Load 0x1c6d30": "1268 bytes. It receives a BinaryReader in rdx. The reader keeps its cursor at [reader+8].",
+ "what_it_reads_first": {
+  "step1": "rax = [reader+8]; ecx = [rax]; [reader+8] = rax+4; then [this+0x60] = ecx",
+  "step2": "rax = [reader+8]; edx = [rax]; [reader+8] = rax+4; then [this+0x64] = edx",
+  "conclusion": "the terrain stream starts with two u32 values: the X sample count, stored at +0x60, and the Y sample count, stored at +0x64. This matches the field map I derived independently from the accessors, so two different routes agree."
+ },
+ "GetHeightInterpolated 0x1cc720 decoded_exactly": {
+  "inputs": "x in xmm1, y in xmm2, this in rcx",
+  "clamp": "x and y are clamped with maxss against zero and minss against (count-1), so out of range queries are safe",
+  "indices": "i = (int)x, j = (int)y, then i1 = i+1 clamped to i if it reaches the count, j1 = j+1 clamped likewise",
+  "samples": "h00 = heights[j*w + i], h10 = heights[j*w + i1], h01 = heights[j1*w + i], h11 = heights[j1*w + i1], each read as a float with an 8 byte stride",
+  "blend": "tx = x - i, ty = y - j; top = h00 + (h10-h00)*tx; bottom = h01 + (h11-h01)*tx; result = top + (bottom-top)*ty",
+  "note": "a plain bilinear interpolation over the +0xA8 array with w = [this+0x60]. I can reproduce this arithmetic exactly rather than approximating it."
+ },
+ "consequence_for_the_goal": "because the format is now known and trivial, a lawful terrain object can be built without ever locating the level file: write the two u32 sample counts at +0x60 and +0x64, attach a height array at +0xA8 with 8 byte records whose first float is the height, and GetHeightInterpolated semantics give the ground under any world position. That is a recovered interface driven by constructed data, which is a different claim from a recovered level.",
+ "honest_split": {
+  "recovered": "the field offsets, the load order, the record stride and the interpolation arithmetic are all read out of the shipped code",
+  "constructed": "the height values themselves, if I build a terrain, would be mine rather than the shipped level data"
+ },
+ "what_is_still_missing": "the level file that would supply real heights, and the mapping from cell indices to world metres, which likely involves GetCellSize at 0x07da50 and the transform on the Terrain object"
+}

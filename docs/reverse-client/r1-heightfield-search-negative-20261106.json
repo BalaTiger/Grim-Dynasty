@@ -1,0 +1,14 @@
+{
+ "schema": "grim-dynasty-r1-heightfield-search-negative-v1",
+ "status": "no heightfield inside mainmenu.map",
+ "method": "now that Terrain::Load is known to read a u32 width then a u32 height then the height array, I scanned mainmenu.map for every offset whose next two u32 values form a plausible grid 8..2048 per side and whose following floats stay finite and varied",
+ "candidates_found": 80,
+ "why_they_are_all_false": {
+  "best_candidate": "offset 271544, reading 20 by 1700, which looked promising because 20 matches the cliff_slate_20x20 asset name and the float range 0 to 24.8 is close to that mesh's 24.65 metre vertical span",
+  "but_the_rows_reveal_otherwise": "row 0 reads 0.0, 0.0, 0.7, 0.7, 0.7, 0.0, 0.0, 0.75, 0.75, 0.75, 0.0, 0.0, 1.0, 1.0, 1.0 and so on: values come in identical triples separated by zeros. That is a float field inside an array of fixed size records, not a continuous terrain grid",
+  "reading_as_u16_also_fails": "interpreting the same region as u16 gives horizontal jumps above 2000 in 1767 of 1900 sampled neighbour pairs, so it is not a 16 bit heightfield either",
+  "conclusion": "the 20 by 1700 hit is a coincidence of two adjacent integers that happen to look like a grid"
+ },
+ "therefore": "the map file carries an asset reference table and entity placement, and the actual terrain sample counts and heights live in the level payload that Terrain::Load consumes. That payload has still not been located: no .lvl entry appears in the tail name tables of any archive in resources.",
+ "what_this_does_not_block": "the terrain interface itself is fully recovered, and its interpolation arithmetic is decoded exactly, so a viewer can stand the character on a ground surface computed by that same recovered formula, provided the surface heights are labelled as constructed rather than shipped."
+}

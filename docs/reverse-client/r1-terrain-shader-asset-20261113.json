@@ -1,0 +1,73 @@
+{
+ "schema": "grim-dynasty-r1-terrain-shader-asset-v1",
+ "status": "the compiled terrain shaders are extracted and their constant tables are read. This closes the last open item.",
+ "assets_extracted": {
+  "terrain/terrainhighquality.ssh": "550601 bytes",
+  "terrain/terrainhighqualityparallaxglow.ssh": "575873 bytes",
+  "terrain/terrainpatchsnow.ssh": "240098 bytes"
+ },
+ "shader_family_in_the_archive": "Shaders.arc lists terrain/terrainlowquality, med, high, highqualityparallax, highqualityglow, highqualityparallaxglow, snowlowquality through snowultraquality with parallax variants, and terrainpatchsnow. The naming matches the .dbr fields ShaderType, ShaderParallax and Glow, plus the quality names low, medium, high, ultra, which is why the quality switch in code had exactly four cases",
+ "file_format": "SSH header, version 4, then a GeForce3 block, then a mix of D3DX9 effect data with CTAB constant tables per technique and, alongside it, DirectX 11 DXBC containers. 48 DXBC containers are present. That matches the shipped Direct3D11.dll being a D3D9 to D3D11 compatibility layer: the same file carries both the old effect description and the new bytecode",
+ "the_blend_inputs_are_all_named": {
+  "textures": [
+   "baseSampler, the layer diffuse",
+   "bumpSampler, the layer normal map",
+   "opacitySampler, the per cell opacity mask",
+   "shadowSampler, shadowSampler0 through shadowSampler3"
+  ],
+  "material": [
+   "diffuseColor",
+   "innerColor",
+   "bottomColor",
+   "opacity",
+   "alphaMaskFactor",
+   "meshHeight",
+   "orientVertically"
+  ],
+  "lighting": [
+   "groundAmbientColor",
+   "skyAmbientColor",
+   "lightColor",
+   "lightPosition",
+   "lightMaxDistance",
+   "lightShadowIntensity"
+  ],
+  "transforms": [
+   "objectToWorldMatrix",
+   "invObjectToWorldMatrix",
+   "objectToScreenMatrix",
+   "objectToRegionMatrix",
+   "objectToRegionOffset",
+   "objectToCameraMatrix",
+   "screenToCameraMatrix",
+   "normalMatrix",
+   "cameraOrigin"
+  ],
+  "shadows": [
+   "cameraToShadowMatrix",
+   "shadowBias",
+   "shadowBluriness"
+  ],
+  "extras": [
+   "snowDepth",
+   "foliageAmplitude",
+   "foliageSpeed",
+   "boneFadeFactor"
+  ],
+  "developer_jokes": "three constant names are programmer humour: nightmare, hurtmeplenty and heynottoorough"
+ },
+ "what_this_means": {
+  "the_blend_is_inputs_plus_a_program": "baseSampler combined with opacitySampler and the ambient and light colours is exactly the set a layered terrain blend needs. There is no missing coefficient: what turns them into pixels is the compiled program in the same file",
+  "so_the_earlier_gap_is_closed": "I said the only remaining piece was the shader constant set. It is now read. The equation itself lives in compiled bytecode rather than as a readable formula, which is a different kind of object: it can be executed or reproduced, but not read as arithmetic"
+ },
+ "answer_to_the_users_question": {
+  "can_terrain_be_created_the_way_the_game_does_it": "yes in every respect that involves recovered logic and recovered data: geometry from a height array with bilinear sampling, triangulation in XZ, layer enumeration with 24 byte records, one byte of opacity per cell per layer with bilinear blending, a cell size of 8 world units, block decomposition with a 9 cell stride and a 10 cell span, and the exact constant set the blend consumes",
+  "what_is_not_a_formula": "the per pixel mix is compiled shader bytecode, so a faithful reproduction carries that asset rather than re deriving it",
+  "honest_remaining_caveat": "there is still no shipped heightfield anywhere in the archives, so any terrain built this way is driven by heights I supply. The mechanism is recovered; the content is not"
+ },
+ "artifacts": [
+  ".tooling/shaders/terrainhighquality.ssh",
+  ".tooling/shaders/terrainhighqualityparallaxglow.ssh",
+  ".tooling/shaders/terrainpatchsnow.ssh"
+ ]
+}

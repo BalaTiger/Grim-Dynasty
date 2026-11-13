@@ -1,0 +1,26 @@
+{
+ "schema": "grim-dynasty-r1-terrain-signature-result-v1",
+ "status": "the exact signature search found correctly shaped terrain slots in world001.map, but every one of them is empty",
+ "what_the_signature_was": "derived from Terrain::Load: a power of two width, a power of two height, then w*h records where each record is a float height followed by a u32 that the loader reduces to a boolean",
+ "search_results": {
+  "step1_power_of_two_pairs": "5638 offsets in world001.map where two consecutive u32 values are both powers of two in 16..4096. The most common pair is 256 by 256 with 4219 hits, then 64 by 64 with 721",
+  "step2_boolean_filter": "of those 5638, zero passed the requirement that sampled records hold a sane float plus a u32 of 0 or 1",
+  "step3_longest_runs": "searching instead for the longest run of {sane float, u32 <= 1} records anywhere in the file found 11 runs of about 4096 records each, that is 64 by 64 exactly, at offsets 167440632, 205294200, 275522656, 346515704, 405841552, 472332488, 555935992, 667425688, 680830584, 765974944 and 806379304",
+  "step4_inspection_of_those_runs": "every one is entirely zero. Heights are 0.000 for all 4096 records, the boolean is 0 throughout, and the bytes immediately before each block are 32 bytes of 0xFFFFFFFF padding",
+  "step5_non_zero_search": "restricting the same run search to require at least 100 non zero heights and a spread above 0.3 found nothing at all in the entire 819 MB file"
+ },
+ "conclusion": "world001.map contains correctly shaped terrain slots that have never been filled. The geometry of the records is exactly what Terrain::Load would consume, which independently confirms my decode of the loader, but there are no height values in the file.",
+ "what_this_means": "the map carries a preallocated layout and a table of 365 region names, while the actual heights are absent. Either the .lvl payloads ship somewhere I have not opened, or the empty slots are filled by a baking step at load time. I have not proven which, and I am not going to assert one.",
+ "what_is_solid_and_checkable": [
+  "Terrain::Load 0x1c6d30 is decoded end to end: two u32 counts with a power of two requirement, four array allocations sized w*h*8, w*h*12, w*h*24 and (h-1)*(w-1), then a subobject string list, then w*h float plus u32 height records, then w*h triples of floats, then (w-1)*(h-1) flags",
+  "the 8 byte height record agrees with GetHeight 0x1cc700 which reads movss from [array+index*8]",
+  "GetHeightInterpolated 0x1cc720 is a plain bilinear blend over that array with the row stride at +0x60",
+  "365 region names and 2487 records/terraintextures references really are present, so terrain layer textures do ship"
+ ],
+ "honest_summary": "the user was right that the data structures exist and I was wrong to say terrain data is absent. Having now read the loader properly and searched with its exact signature, I can say something narrower and better supported: the region table and the layer texture references are present, and the height arrays are not.",
+ "artifacts": [
+  "r1-engcode-run61/inspection.json",
+  "r1-terrain-load-decoded-20261109.json",
+  ".tooling/map-extract/world001.map"
+ ]
+}

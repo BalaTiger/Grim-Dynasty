@@ -1,0 +1,89 @@
+{
+ "schema": "grim-dynasty-r1-body-on-ground-v1",
+ "status": "the full no-armour body is extracted, verified against the handoff, and rendered standing on a ground surface",
+ "body_mesh": {
+  "source": "Creatures/pc/hero_00_body_noarmor.msh from Creatures.arc, 478813 bytes decoded by the game file code",
+  "vertex_block": [
+   141,
+   417077
+  ],
+  "vertex_stride": 76,
+  "vertex_count": 5486,
+  "index_block": [
+   417093,
+   436665
+  ],
+  "index_count": 9786,
+  "triangles": 3262,
+  "cross_checks": [
+   "vertex start plus count times stride equals 417077 exactly, matching the handoff",
+   "index maximum is 5485 which equals count-1, so the vertex count is pinned by the index data",
+   "UV lives at +12 and +16 with ranges 0.005 to 1.000 and 0.003 to 0.999, again matching the handoff",
+   "normals at +20 are unit length for every sampled vertex, tangents at +52 and bitangents at +64 likewise"
+  ],
+  "bounds": {
+   "x": [
+    -0.826,
+    0.825
+   ],
+   "y": [
+    -0.019,
+    2.537
+   ],
+   "z": [
+    -0.256,
+    0.207
+   ]
+  },
+  "figure_size_metres": "1.651 wide by 2.556 tall by 0.463 deep, with the feet essentially at y = 0, which is what a standing character mesh looks like"
+ },
+ "render": {
+  "camera_from_game": {
+   "distance": 40.0,
+   "pitch_deg": 40.0,
+   "fov_y_rad": 1.0471975803375244,
+   "near": 1.0,
+   "far": 100.0
+  },
+  "framing_distance_actually_used": 4.2,
+  "why": "the recovered default of 40 frames a view 40 units wide, while this figure is 2.56 units tall, so at 40 it occupies about a sixteenth of the frame height. 4.2 was chosen to frame the figure. Both numbers are recorded, and the substitution is deliberate and visible.",
+  "ground": "constructed heights with the recovered bilinear interpolation applied",
+  "outputs": [
+   {
+    "file": "body_front.png",
+    "non_background_percent": 72.2,
+    "body_pixels": 12646,
+    "bytes": 79469
+   },
+   {
+    "file": "body_side.png",
+    "non_background_percent": 75.5,
+    "body_pixels": 7203,
+    "bytes": 65633
+   },
+   {
+    "file": "body_3q.png",
+    "non_background_percent": 71.5,
+    "body_pixels": 11431,
+    "bytes": 79711
+   }
+  ]
+ },
+ "improvement_over_the_head_only_attempt": "the earlier attempt used hero_00.msh, a head and neck part 0.417 units tall, and produced 5862 body pixels. The full body produces 12646, and more importantly the silhouette is a standing human rather than a fragment.",
+ "honest_split": {
+  "recovered": [
+   "the camera parameters",
+   "the height interpolation arithmetic",
+   "the body geometry, UVs, normals, tangents and bitangents",
+   "the base texture rebuilt with the DDSR mip order reversed",
+   "the winding order reversal proven by 99.8 percent normal agreement"
+  ],
+  "constructed": [
+   "the ground height values, because the level payload is still not located",
+   "the orbit formula from target plus distance and angles to eye position, since the shipped routine was inlined",
+   "the framing distance of 4.2 instead of the recovered 40",
+   "the shading model in this software rasteriser"
+  ]
+ },
+ "what_this_is_not": "not a picture of a game level. The geometry and camera numbers are the game's; the ground heights and the light are mine."
+}

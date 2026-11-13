@@ -1,0 +1,35 @@
+{
+ "schema": "grim-dynasty-r1-terrain-capability-v1",
+ "question": "given a heightfield, textures and blend masks, can we build terrain the way the original game does",
+ "answer": "PARTLY. The height and opacity maths are recovered to the instruction. The layer selection, the cell to metre mapping and the layer shader are NOT recovered, so a faithful build is not yet possible.",
+ "newly_decoded_this_round": {
+  "GetLayerOpacityInterpolated 0x1cc140": "343 bytes. It truncates x and y to integers, clamps the plus-one indices against width-1 and height-1, calls GetLayerOpacity four times for the corner cells through the virtual slot at vtable+0xF0, then blends bilinearly with the fractional parts. The return value comes back in al and is zero extended, so an opacity sample is a byte, 0 to 255.",
+  "consequence": "the opacity blend uses exactly the same bilinear form as GetHeightInterpolated. Two independent routines agree, which makes the blending maths the most solid part of the terrain picture."
+ },
+ "what_is_recovered_and_sufficient": [
+  "height lookup GetHeight 0x1cc700, row stride at +0x60, 8 byte records at +0xA8",
+  "height interpolation GetHeightInterpolated 0x1cc720, clamped bilinear",
+  "opacity lookup GetLayerOpacity, one byte per cell per layer",
+  "opacity interpolation GetLayerOpacityInterpolated 0x1cc140, clamped bilinear, same shape as the height one",
+  "base height triple per cell, GetBaseHeight, 12 bytes at +0xB0",
+  "the load order of a terrain stream, from Terrain::Load, including that widths and heights must be powers of two",
+  "block granularity, TerrainBase::blockSize equals 10 cells"
+ ],
+ "what_is_missing_and_where_it_lives": {
+  "cell to metre scale": "GetCellSize 0x07da50 is three instructions: xor eax,eax then stores zero to the two output words and returns the pointer. It returns a zero vector, so this export is not the real implementation. The true scale is somewhere else, possibly a virtual override or a field on the object. Without it a height of 1.0 cannot be converted to metres.",
+  "which layers a cell uses": "GetLayerTerrainType 0x1cc060 and GetNumTextureLayers 0x1cc030 are both exports I have not decoded. Until I know how many layers exist and what selects them, the per layer opacity bytes have no meaning",
+  "the layer shader": "GetLayerShader 0x1cd830 and GetPatchShader 0x1cd870 point at the shader used for blending, and I have not decoded either. The shader constants determine how the layer textures and opacity combine on the GPU, which is the actual blend equation rather than its inputs",
+  "triangle topology": "ConstructBlocks 0x1ce910 is 590 bytes and GetIndexBufferForLayer 0x1ce050 is present. I have not decoded either, so I know how heights are sampled but not how cells are triangulated, what the winding is, or how LOD works",
+  "normals": "GetFastNormal 0x1cc800 and GetNormalInterpolated 0x1cc930 exist, decoded only in part",
+  "the +0x120 array": "Terrain::Load allocates 24 bytes per cell into +0x120 and I do not know what it holds"
+ },
+ "the_third_problem_validation": "even with all of the above decoded, there is no shipped heightfield to test against. Every map file I searched contains either nothing or zeroed slots. So a build could only be checked against the code, not against real terrain.",
+ "bottom_line": {
+  "can_do_now": "reconstruct terrain geometry from any height array, and evaluate layer opacity anywhere, using maths that matches the shipped routines exactly",
+  "cannot_do_yet": "decide which texture goes where, how strongly, or at what world scale, without guessing",
+  "honest_estimate": "the remaining work is five small functions, each a leaf or near leaf: GetCellSize's real implementation, GetNumTextureLayers, GetLayerTerrainType, the two shader getters, and ConstructBlocks. That is a bounded piece of work rather than an open ended one."
+ },
+ "artifacts": [
+  "r1-engcode-run70/inspection.json"
+ ]
+}

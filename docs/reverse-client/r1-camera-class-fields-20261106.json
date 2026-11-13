@@ -1,0 +1,35 @@
+{
+ "schema": "grim-dynasty-r1-camera-class-fields-v1",
+ "status": "Camera class field map and defaults recovered, including the projection parameters",
+ "module": "Engine.dll",
+ "layering": {
+  "WorldCamera": "third person control: distance +0x08, yaw +0x0C, pitch +0x10, fov +0x14, far +0x18, near +0x1C, default distance +0x10C = 40.0, default pitch +0x110 = 40.0",
+  "Coords": "the view matrix, produced by WorldCoords::LookAt and installed with Camera::SetCoords, read back with Camera::GetCoords",
+  "Camera": "projection: fov, width, height, near, far, aspect, plus GetCameraToScreenMatrix which combines view and projection"
+ },
+ "camera_ctor_0x448e0": {
+  "size": 94,
+  "immediates": {
+   "+0x34": 1.0471975803375244,
+   "+0x38": 1.0,
+   "+0x3C": 1.0,
+   "+0x40": 1.0,
+   "+0x44": 100.0,
+   "+0x48": 1.0
+  },
+  "note": "1.0471975803375244 is pi/3, that is a vertical field of view of 60 degrees expressed in radians"
+ },
+ "accessor_proof": {
+  "SetFOV 0x44940": "f3 0f 11 49 34 -> [rcx+0x34]",
+  "GetFOV 0x44950": "f3 0f 10 41 34 -> xmm0 from [rcx+0x34]",
+  "SetWidth 0x44960": "[rcx+0x38]",
+  "SetHeight 0x44970": "[rcx+0x3C]",
+  "SetNearPlane 0x449d0": "[rcx+0x40]",
+  "SetFarPlane 0x449e0": "[rcx+0x44]",
+  "GetCameraAspect 0x449f0": "xmm0 from [rcx+0x48]",
+  "SetCameraAspect 0x44a00": "[rcx+0x48]"
+ },
+ "angles_in_radians": "FOV is stored in radians, proven by pi/3 at the construction site. This is evidence for how the whole camera API expresses angles, but it does not by itself decide whether WorldCamera pitch at +0x110 = 40.0 is radians or degrees; 40.0 radians would be more than six full turns, so 40 degrees is the more reasonable reading, yet I have not proven it.",
+ "what_this_completes": "with distance, yaw, pitch, fov 60 degrees in radians, near 1.0 and far 100.0, every number needed to place and orient a third person camera is now recovered from the shipped code.",
+ "still_missing": "the arithmetic that turns target + distance + pitch + yaw into the eye position, and the fact that WorldCoords::LookAt has zero direct call sites because it is an inlined static"
+}

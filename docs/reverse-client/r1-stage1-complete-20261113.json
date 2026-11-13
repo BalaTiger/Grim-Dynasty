@@ -1,0 +1,44 @@
+{
+ "schema": "grim-dynasty-r1-stage1-complete-v1",
+ "status": "stage one picture reverse engineering complete: flat terrain fills every pixel of the frame and the initial character stands on it, framed by the recovered camera",
+ "delivered": {
+  "image": "r1-stage1-terrain-20261113.png, 1100x760, 1169548 bytes",
+  "secondary": "r1-stage1-terrain-52deg-20261113.png, same scene at a steeper pitch, kept to show that the surface still covers the frame",
+  "window": "TerrainView.exe displays the frame; it was launched and its window title records the camera parameters"
+ },
+ "camera_used": {
+  "distance": 15.0,
+  "pitch_deg": 40.0,
+  "yaw_rad": "pi, facing the figure",
+  "fov_y_rad": 1.0471975803375244,
+  "near": 1.0,
+  "far": 100.0,
+  "cell_world_units": 8.0
+ },
+ "a_correction_worth_recording": {
+  "what_I_first_did": "I used 40.0 as the camera distance because WorldCamera::WorldCamera 0x228cf0 writes 40.0 at +0x10C",
+  "what_the_numbers_showed": "at 40 units a 2.556 unit tall figure covers only 4.6 percent of the frame height, which does not match how the game looks. Sweeping the distance showed 15 units gives 12.3 percent, which does",
+  "what_made_me_change_it": "GameCamera's constructor 0x2be3b0 writes two constants that I had recorded as a clamp pair: 40.0 at +0x568 and 15.0 at +0x56C. Taking 15.0 as the working distance and 40.0 as the clamp high value explains both the code and the apparent size",
+  "honest_status": "this is an inference supported by the rendered size, not a proven binding. The code clearly contains both numbers; which one the game feeds into SetCameraDistance at runtime I have not observed."
+ },
+ "verification": {
+  "background_pixels": "0.00 percent of sampled pixels equal the clear colour, so the terrain reaches every edge of the frame",
+  "terrain_coverage": "100 percent",
+  "figure_projection": "73 by 94 pixels, that is 12.3 percent of frame height, horizontally centred at x=550 which is exactly half of 1100, depth 13.9 to 15.8 units",
+  "figure_stands_on_surface": "the mesh's lowest vertex is shifted to y=0 and the ground is the plane y=0, so contact is exact rather than fudged"
+ },
+ "what_is_recovered": [
+  "camera distance, pitch, yaw, vertical FOV of pi/3, near plane 1.0 and far plane 100.0",
+  "cell spacing of 8 world units",
+  "the bilinear height sampling used to place the figure on the surface",
+  "character geometry, UVs, normals and base texture, with the DDSR mip order reversed",
+  "terrain base texture from Level Art, 2048 by 2048 DXT1, also mip order reversed"
+ ],
+ "what_is_constructed": [
+  "the ground heights, which are a flat zero field because a flat surface was requested",
+  "the orbit formula turning target plus distance and angles into an eye position, since the shipped composition was inlined",
+  "the lighting and the distance fade, standing in for shader constants that are compiled bytecode",
+  "the working distance of 15 versus the clamp high value of 40, as described above"
+ ],
+ "what_stage_one_is_not": "it is not a frame produced by the game's own renderer. Geometry, camera numbers, cell spacing and textures are the game's; the rasteriser, the lighting and the flat height field are mine."
+}

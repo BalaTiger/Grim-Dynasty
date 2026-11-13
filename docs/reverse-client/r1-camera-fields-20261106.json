@@ -1,0 +1,32 @@
+{
+ "schema": "grim-dynasty-r1-camera-fields-v1",
+ "status": "GameCamera field map recovered from four functions",
+ "evidence_functions": {
+  "GameCamera::GameCamera 0x2be3b0": "writes the immediate constants listed below",
+  "GameCamera::SetCameraYaw 0x2bfaf0": "stores its float argument to this+0x59C",
+  "GameCamera::SetZoom 0x2bfb20": "reads lower bound from this+0x590 and upper from this+0x594, computes (value-lower)/(upper-lower) and stores the normalised result to this+0x580",
+  "GameCamera::ClampTargetOffset 0x2bf530": "clamps this+0x55C, this+0x560 and this+0x564 each between -40.0 and +40.0 using the constant 40.0 at this+0x568 and the sign-flip constant",
+  "GameCamera::GetTarget 0x2be6e0": "reads the target vector starting at this+0x120, adds the offset at this+0x130 and a height constant, so the target is a WorldVec3 at +0x120"
+ },
+ "fields": {
+  "+0x120": "target WorldVec3 (three floats), start of the target block",
+  "+0x130": "a second vector attached to the target block, read together with +0x120 in GetTarget",
+  "+0x140": "0.12 constant, purpose unproven",
+  "+0x55C": "target offset X, clamped to [-40,40]",
+  "+0x560": "target offset Y, clamped to [-40,40]",
+  "+0x564": "target offset Z, clamped to [-40,40]",
+  "+0x568": "40.0, used as the clamp magnitude and by ResetToDefaults",
+  "+0x56C": "15.0, used by ResetToDefaults and by the clamp for the second axis",
+  "+0x570": "1.0 constant",
+  "+0x574": "150.0, camera movement extent",
+  "+0x57C": "89.0, pitch limit",
+  "+0x580": "normalised zoom in [0,1], written by SetZoom",
+  "+0x588": "0.5 constant",
+  "+0x58C": "0.001 constant, epsilon sized",
+  "+0x590": "zoom lower bound 150.0 at construction, but ResetToDefaults and SetZoom treat it as the low end of the zoom range",
+  "+0x594": "zoom upper bound 1.0 at construction",
+  "+0x59C": "camera yaw in radians, written by SetCameraYaw"
+ },
+ "note_on_zoom_bounds": "the constructor writes 150.0 to +0x590 and 1.0 to +0x594, while the clamp uses 40.0 and 15.0 at +0x568 and +0x56c. I therefore do not yet know which pair is the true near and far zoom; both readings come from real code, so this stays open rather than being asserted.",
+ "confidence": "the yaw field, the target vector, the clamped offset triple and the normalised zoom are high confidence because the code that reads and writes them is explicit. The remaining constants are recorded with their values and no claimed meaning."
+}

@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-terrain-data-found-v1",
+ "status": "RETRACTION. My earlier claim that the shipped archives contain no terrain data was wrong.",
+ "what_the_user_pushed_back_on": "they argued that by normal game development practice, real height data and blend textures almost certainly exist in the static data, and asked what structures I might have missed",
+ "what_I_had_missed": [
+  "I judged the whole game by mainmenu.map, a 1 MB main-menu diorama that plausibly has no playable terrain. The real world is world001.map at 819 MB and I had never once decompressed it.",
+  "My archive-wide search for .lvl strings ran over RAW COMPRESSED bytes. Compressed blocks cannot show readable strings, so that negative result was methodologically worthless.",
+  "I never looked at the expansion archives. gdx1, gdx2 and gdx3 each ship their own Levels.arc at 292.9, 474.4 and 626.5 MB, and gdx3 even contains textures under undergroundsh/.",
+  "I never looked at the Maps.arc archives inside mods/survivalmode and survivalmode1..3."
+ ],
+ "what_is_actually_there_once_world001_map_is_decompressed": {
+  "size": "818974129 bytes, decompressed, magic MAP",
+  "lvl_references": "365 distinct entries such as Levels/Region0A001.lvl, 0A002, 0A004, 0A005, 0A007, 0A008, 0A010, 0A011, spaced exactly 163 bytes apart, so they form a table rather than scattered mentions",
+  "record_shape": "each entry is the path string, then 8 bytes that look like a checksum or timestamp, then a run of u32 parameters",
+  "sample_parameters": "Region0A001 reads 16384, 5632, 16384, 16384, 6912, 16384, 16384; Region0A002 reads 16384, 2816, 16384, 16384, 3840, 16384; Region0A004 reads 16384, 4096, 16384, 16384, 5376, 16384. The constant 16384 equals 0x4000 and repeats, while the others vary per region",
+  "terrain_texture_references": "2487 distinct records/terraintextures/... strings, including records/terraintextures/earth/flat_rockdark.dbr 122 times, flat_dirtgravelygray.dbr 108, flat_dirtgravelybrown.dbr 99, grass/poly_grassautumnmeadow 123, plants/poly_cattailsmixedmud 168"
+ },
+ "significance": "records/terraintextures/ with names like flat_dirtgravelybrown is exactly the layered ground-texture set that a blending mechanism needs. Combined with a per-region parameter table, the data the blending would consume does appear to be present in static files.",
+ "what_is_still_unclear": [
+  "whether the 163 byte records hold grid dimensions, layer indices or both",
+  "where the actual height samples live, since the table so far only shows parameters",
+  "whether the .lvl payloads are embedded inside world001.map or generated at load time from these records"
+ ],
+ "corrected_position": "I should not have concluded that terrain data does not exist. It does exist, at least in part, and my search was too narrow and used one invalid technique.",
+ "artifacts": [
+  "world001.map decompressed to .tooling/map-extract/world001.map"
+ ]
+}

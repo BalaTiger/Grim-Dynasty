@@ -1,0 +1,36 @@
+{
+ "schema": "grim-dynasty-r1-expansion-sweep-v1",
+ "status": "swept the expansion archives and the mod map archives as asked. No real terrain heightfield in any of them; one file is blocked by a memory limit that I have not worked around.",
+ "files_opened_for_the_first_time": {
+  "survivalmode1/Maps.arc": "survivalworld_a.map decoded at 4836448 bytes, prefix Maps/. Nine runs of {sane float, u32<=1} records exist but every one is zero and the longest is 1967 records, so nothing terrain shaped",
+  "gdx1/Levels.arc": "world001.map decoded at 1133341847 bytes. Zero non zero terrain-like runs",
+  "gdx2/Levels.arc": "world001.map decoded at 1990145262 bytes. One candidate at offset 904493072 with 2079 records and 117 non zero entries. Rejected: the non zero entries fall only at indices congruent to 15, 31, 47 and 63 modulo 64, all booleans are zero and the extreme value is -271.047. That is a strided structure, not terrain",
+  "gdx3/Levels.arc": "world001.map reports raw 2575562500 bytes, about 2.4 GB, from a stored 656073730. NOT SEARCHED"
+ },
+ "why_gdx3_is_blocked": {
+  "what_I_fixed": "the host read the raw length as a signed 32 bit value, so gdx3 showed -1719404796. Reading it as unsigned gives the correct 2575562500. I also added a chunked writer so the output file can exceed the 2 GB single array limit.",
+  "what_still_fails": "the game's own decoder returns a null buffer for this entry, because it must allocate 2575562500 bytes in one piece. The process reports decoded buffer null and exits. Free physical memory is 6.79 GB of 31.77 GB, so this is an allocation limit inside the decoder rather than a shortage of RAM.",
+  "header_observation": "the stored block begins ff 27 then MAP then the payload, and the payload looks uncompressed at the start, which suggests the archive uses a chunked container rather than plain deflate. I did not finish characterising it, so I cannot yet stitch the file back together myself.",
+  "honest_label": "this is a concrete, named gap: one file, with a known cause, that I did not open."
+ },
+ "cumulative_searched_so_far": {
+  "main_Levels_arc world001": "818974129 bytes, 11 correctly shaped 64x64 slots all zero with 0xFFFFFFFF padding",
+  "gdx1 world001": "1133341847 bytes, nothing",
+  "gdx2 world001": "1990145262 bytes, one rejected false positive",
+  "survivalworld_a.map": "4836448 bytes, nothing",
+  "mainmenu.map": "1091357 bytes, nothing",
+  "total": "about 4.4 GB decoded and searched"
+ },
+ "encodings_tried": [
+  "float height plus u32 boolean, straight from Terrain::Load",
+  "float height with the longest-run relaxation",
+  "int16 height with padding and flag bytes"
+ ],
+ "what_remains_solid": [
+  "Terrain::Load 0x1c6d30 decoded end to end: two power-of-two u32 counts, four allocations of w*h*8, w*h*12, w*h*24 and (h-1)*(w-1), a subobject string list, then w*h records of float plus u32, then w*h float triples, then (w-1)*(h-1) flags",
+  "GetHeight 0x1cc700 reads movss from [array+index*8], agreeing with the 8 byte record",
+  "GetHeightInterpolated 0x1cc720 is a bilinear blend with the row stride at +0x60",
+  "365 region names and 2487 records/terraintextures references do exist, so the layer textures ship"
+ ],
+ "next_concrete_step": "characterise the ff 27 chunk container so gdx3 can be stitched without the game's decoder. That is the only remaining unsearched terrain candidate, and the container format is the same one used by every block in these archives, so understanding it is useful beyond this one file."
+}

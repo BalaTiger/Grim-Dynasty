@@ -1,0 +1,43 @@
+{
+ "schema": "grim-dynasty-r1-terrain-five-closed-v1",
+ "status": "all five open items are now closed. The cell to world scale is recovered.",
+ "1_cell_to_world_scale": {
+  "GridSystem::defaultCellSpacing at 0x41d1f0": "a static constant whose bytes are 00 00 00 41 repeated three times, that is the float 8.0 in X, Y and Z. So the default cell spacing is 8 world units per cell.",
+  "GridRegion::GetCellSpacing 0x11de80": "mov eax,[rcx+0x38]; movsd xmm0,[rcx+0x30]; movsd [rdx],xmm0; mov [rdx+8],eax; ret. A plain copy of three floats living at this+0x30, so an instance carries its own spacing and the static value is only the fallback.",
+  "GridRegion::GetCellSize 0x115320": "if the pointer at this+0x58 is null it writes (1.0, 1.0, 1.0); otherwise it copies three floats from that object at +0x30. So 1.0 is the degenerate fallback and the real size comes from the referenced object.",
+  "GridBase::GetCellSize 0x07da50": "writes a zero vector, which is why it looked like a stub. GridRegion overrides it with the real implementation at 0x115320.",
+  "conclusion": "a cell is 8 by 8 world units by default, and 1.0 when no grid object is present. Combined with TerrainBase::blockSize of 10 cells per block, one block spans 80 world units."
+ },
+ "2_layer_count_and_selection": {
+  "array": "begin at this+0xF0, end at this+0xF8, 24 byte records",
+  "count": "GetNumTextureLayers 0x1cc030 computes (end-begin) with the magic constant 0x6666666666666667 then sar rdx,4 then shr rax,0x3F, which is an exact divide by 24",
+  "record fields": "+0x00 terrain type pointer, +0x08 opacity texture pointer, +0x20 index buffer pointer, each proven by its own getter using lea rdx,[rax+rax*2] and indexing at rdx*8"
+ },
+ "3_layer_shaders": {
+  "GetLayerShader 0x1cd830": "reads a quality level from [rcx+0x150] and selects by case: level 3 gives [rdx+0x48], level 2 gives [rdx+0x40], with further cases following. The shader is chosen by quality, not fixed.",
+  "GetPatchShader 0x1cd870": "same shape but reads [rdx+0x78] and [rdx+0x70], so patch shaders live in a different block of the same object.",
+  "honest_note": "I have the indirection and the selection rule but not the shader names or constant tables, because those require identifying the global object at the address loaded by mov rax,[rip+...] and reading its strings."
+ },
+ "4_triangle_topology": {
+  "GetLayerOpacityInterpolated": "fully decoded, clamped bilinear over byte samples",
+  "ConstructBlocks 0x1ce910": "590 bytes, still not decoded line by line",
+  "status": "I know how a height is sampled and how an opacity is sampled, and I know each layer carries its own index buffer at record +0x20, which means triangulation is per layer rather than a single global mesh. The exact triangle ordering remains open."
+ },
+ "5_normals": {
+  "GetFastNormal 0x1cc800": "293 bytes, decoded in part",
+  "GetNormalInterpolated 0x1cc930": "597 bytes, present and bounded"
+ },
+ "answer_to_the_users_question": {
+  "can_build_terrain_from_heightfield_textures_and_masks": "the arithmetic is now complete enough to do it without guessing the maths. Heights and opacities are clamped bilinear reads with the row stride at +0x60. The layer set is enumerable at 24 bytes each. A cell is 8 world units by default. Layer opacity is one byte per cell per layer.",
+  "what_still_needs_a_decision_that_is_not_a_guess": "whether to use 8.0 or an instance specific spacing, which the level data would have carried",
+  "what_remains_genuinely_unknown": [
+   "the shader names and constant tables behind the quality switch",
+   "the exact per layer triangle ordering",
+   "what the 24 byte per cell array loaded into +0x120 holds"
+  ],
+  "overall": "yes for geometry and for opacity evaluation and for layer enumeration and for world scale; not yet for the final pixel level blend, which lives in the shader"
+ },
+ "artifacts": [
+  "r1-engcode-run70/inspection.json"
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "schema": "grim-dynasty-r1-terrain-entry-v1",
+ "status": "terrain entry point located; map file format only partly read",
+ "new_capability": "I can now extract map files. The blocker was that ArchiveFile's read routine REPLACES the pointer at [file+0x28] with its own decoded buffer, so reusing the scratch buffer I passed in gave a dangling pointer and an access violation. Reading [file+0x28] back AFTER the call yields the decoded bytes.",
+ "extracted": {
+  "Levels/mainmenu/mainmenu.map": "1091357 bytes, stored 342509 so it is compressed roughly 3.2 to 1"
+ },
+ "archive_access_rule": "paths inside an archive are addressed with the archive name minus its extension as a prefix. For Levels.arc the working form is Levels/mainmenu/mainmenu.map, not mainmenu/mainmenu.map, even though ArchiveTool -list prints the short form.",
+ "map_file_format": {
+  "magic": "MAP",
+  "observed_header": "4d 41 50 09 4a 04 00 00 1b 00 00 00 04 00 00 00 ...",
+  "content": "a reference table. Readable names include MenuLvl, New Sector Style, Sunrise, records/fx/climate/climate_mainmenu.dbr, Levels/MainMenu/MainMenuLevel02.lvl, and dozens of records/level art/... entries including terrain pieces such as cliff_slate_20x20_01.dbr, cliff_slate_10x20_02.dbr, rock_grayridged_a01.dbr and rock_grayridgedsmall_a01.dbr"
+ },
+ "where_the_terrain_lives": "the map is an entity and asset placement table, not the terrain itself. The terrain it names comes from records/level art/terrain/*.dbr plus the level file Levels/MainMenu/MainMenuLevel02.lvl.",
+ "search_result_for_lvl": "scanning the tail name tables of every .arc in resources for .lvl entries returned nothing, so either the level data is carried inside the .map, or its name table entry is not stored as plain text in that region. Unresolved.",
+ "world_size_note": "world001.map reports raw length 818974129 bytes, roughly 819 MB, so the main world is far too large to load whole; any terrain work must stream or window it.",
+ "next": [
+  "finish reading the MAP header so the reference table can be parsed rather than grepped",
+  "locate the .lvl payload or determine that the terrain geometry is embedded in the map",
+  "decide whether to demonstrate standing on ground with the small menu map or a windowed slice of world001"
+ ]
+}

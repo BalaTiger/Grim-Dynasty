@@ -1,0 +1,39 @@
+{
+ "schema": "grim-dynasty-r1-worldcamera-fields-v1",
+ "status": "WorldCamera field map fully recovered from its own accessors",
+ "module": "Engine.dll",
+ "method": "every accessor below is a one or two instruction leaf, so the displacement in the movss pins the field exactly. The bytes are recorded so the mapping can be re-derived without trusting this table.",
+ "accessors": {
+  "SetCameraDistance 0x229b90": "f3 0f 11 49 08 -> movss [rcx+0x08], xmm1",
+  "GetCameraDistance 0x71610": "f3 0f 10 41 08 -> movss xmm0, [rcx+0x08]",
+  "GetCameraYaw 0x71620": "f3 0f 10 41 0c -> movss xmm0, [rcx+0x0C]",
+  "SetCameraPitch 0x229ba0": "f3 0f 11 49 10 -> movss [rcx+0x10], xmm1",
+  "SetCameraFOV 0x229bb0": "f3 0f 11 49 14 -> movss [rcx+0x14], xmm1",
+  "SetCameraFarPlane 0x4f460": "f3 0f 11 49 18 -> movss [rcx+0x18], xmm1",
+  "SetCameraNearPlane 0x4f450": "f3 0f 11 49 1c -> movss [rcx+0x1C], xmm1",
+  "GetCameraFarPlane 0x4f490": "f3 0f 10 41 18 -> movss xmm0, [rcx+0x18]",
+  "GetCameraNearPlane 0x4f480": "f3 0f 10 41 1c -> movss xmm0, [rcx+0x1C]",
+  "SetCameraDistanceDefault 0x229b50": "f3 0f 11 89 0c 01 00 00 -> movss [rcx+0x10C], xmm1",
+  "SetCameraPitchDefault 0x229b60": "f3 0f 11 89 10 01 00 00 -> movss [rcx+0x110], xmm1",
+  "GetCameraDistanceDefault 0x229b70": "f3 0f 10 81 0c 01 00 00 -> movss xmm0, [rcx+0x10C]",
+  "GetCameraPitchDefault 0x229b80": "f3 0f 10 81 10 01 00 00 -> movss xmm0, [rcx+0x110]"
+ },
+ "field_map": {
+  "+0x08": "current camera distance",
+  "+0x0C": "camera yaw",
+  "+0x10": "camera pitch",
+  "+0x14": "vertical field of view",
+  "+0x18": "far plane",
+  "+0x1C": "near plane",
+  "+0x10C": "default camera distance",
+  "+0x110": "default camera pitch"
+ },
+ "defaults_from_constructor": "WorldCamera::WorldCamera 0x228cf0 (263 bytes) writes exactly two float immediates: +0x10C = 40.0 and +0x110 = 40.0. So the default distance is 40 units and the default pitch is 40 (units not yet proven, degrees is likely but unconfirmed).",
+ "why_this_matters": "these eight numbers are the whole third person camera. With distance, yaw and pitch plus a target point, the eye position follows, which is what standing on the ground needs.",
+ "not_proven": [
+  "whether +0x10 pitch is stored in degrees or radians",
+  "the values that FOV, near and far are set to at runtime, since the constructor leaves them at zero",
+  "whether +0x08 distance is in world units or metres"
+ ],
+ "next": "find the routine that combines +0x08 distance and +0x10 pitch with the target to yield the eye position, which is the last missing piece of the camera"
+}

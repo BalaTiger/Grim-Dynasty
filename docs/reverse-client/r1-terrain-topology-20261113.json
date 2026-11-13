@@ -1,0 +1,44 @@
+{
+ "schema": "grim-dynasty-r1-terrain-topology-v1",
+ "status": "triangulation rule and patch structure recovered. The remaining unknown is the shader constant set.",
+ "block_layout_from_ConstructBlocks_0x1ce910": {
+  "block_counts": "NumXBlocks at this+0x18 equals (w+7) divided by 9, and NumYBlocks at this+0x1C equals (h+7) divided by 9. The divide is proven by the magic constant 0x38E38E39 followed by shr by 1, and 0x38E38E39 times 9 equals 2^33+1, which is the standard reciprocal for 9",
+  "why_9_not_10": "TerrainBase::blockSize is genuinely 10 as a static constant, but ConstructBlocks advances blocks in steps of 9 cells while each block spans 10. The blocks therefore overlap by one cell, which is the usual way to hide seams between chunks. Both numbers are correct and they mean different things",
+  "allocation": "blockCount times 0xE0 bytes plus 8, stored at this+0x38. So a block record is 224 bytes",
+  "block_fields": "[blk+0xA8] terrain back pointer, [blk+0xB0] block index, [blk+0xB4] block width, [blk+0xB8] sample width, [blk+0xBC] sample height"
+ },
+ "triangulation_from_IsPointInFace_0x1d20d0": {
+  "method": "barycentric test on the XZ plane. It reads only the +0 and +8 components of each Vec3 argument, that is X and Z, and ignores Y entirely",
+  "exact_math": "denominator = (C.x-B.x)*(P.z-B.z) - (C.z-B.z)*(P.x-B.x); v = ((C.x-A.x)*(P.z-A.z) - (P.x-A.x)*(C.z-A.z))/denominator; w = ((A.x-B.x)*(P.z-B.z) - (A.z-B.z)*(P.x-B.x))/denominator; inside when v>=0 and w>=0 and 1-(v+w)>=0",
+  "conclusion": "a terrain triangle is defined by three corner points in XZ, with height supplied separately. That is exactly the two triangles per grid cell arrangement you would expect from a heightfield, and the containment test is the textbook one"
+ },
+ "patch_structure_from_TerrainPatch_Read_0x1d27e0": {
+  "fields": "width at +0x70 and height at +0x74, each read as a u32, with their product kept as the cell count",
+  "note": "a patch keeps its own width and height, separate from the Terrain sample counts at +0x60 and +0x64. So terrain is a Terrain of w by h samples, divided into blocks that advance 9 cells at a time and span 10, and drawn as patches each carrying its own small grid"
+ },
+ "what_this_closes": "the triangulation question. Combined with the earlier items, terrain geometry can now be reproduced without guessing: sample counts, cell size of 8 world units, block decomposition, per layer index buffers, and the XZ barycentric face test",
+ "what_remains_the_single_open_item": {
+  "item": "the layer shader constant set",
+  "why_it_matters": "it is where layer texture and per cell opacity byte finally become a colour, so it is the blend equation itself rather than its inputs",
+  "how_to_close": "identify the global object loaded by mov rax,[rip+...] at the start of GetLayerShader 0x1cd830, then read the quality field at +0x150 and the shader block it selects, and from that the shader name and its constant table"
+ },
+ "answer_to_the_user": {
+  "buildable_today_without_guessing": [
+   "height sampling and bilinear interpolation",
+   "opacity sampling and bilinear interpolation",
+   "layer enumeration with 24 byte records",
+   "cell to world scale of 8 units",
+   "block decomposition with 9 cell stride and 10 cell span",
+   "XZ plane triangulation and point containment"
+  ],
+  "not_buildable_today": [
+   "the final per pixel blend, which is shader constants I have not read"
+  ],
+  "practical_consequence": "a terrain renderer can be written that is faithful in geometry, in layer selection and in opacity, and whose only invented part is the lighting and the final mix expression. That is a much narrower gap than where this started"
+ },
+ "artifacts": [
+  "r1-engcode-run71/inspection.json",
+  "r1-engcode-run72/inspection.json",
+  "r1-engcode-run73/inspection.json"
+ ]
+}

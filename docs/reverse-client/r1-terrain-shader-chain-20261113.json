@@ -1,0 +1,58 @@
+{
+ "schema": "grim-dynasty-r1-terrain-shader-chain-v1",
+ "status": "the shader selection chain is recovered end to end. The shader names come from data, not from code, which is why they could not be found by disassembly alone.",
+ "the_chain": {
+  "1_getter": "GetLayerShader 0x1cd830 starts with mov rax,[0x180254bf8], which is the GraphicsEngine global, then reads rdx = [this+0x78] which is the TerrainType object, then rcx = [rax+0x1F8] which is the renderer or settings object, then eax = [rcx+0x150] which is a quality level",
+  "2_quality_switch": "quality 3 returns [rdx+0x48], 2 returns [rdx+0x40], 1 returns [rdx+0x38], anything else returns [rdx+0x30]. GetPatchShader 0x1cd870 has the same shape but reads [rdx+0x78], [rdx+0x70], [rdx+0x68] and [rdx+0x60]",
+  "3_terrain_type": "TerrainType's own accessors confirm the storage: GetLayerShader 0x1e2d10 does cmp edx,3 then loads [rcx+0x1C8], cmp edx,2 then [rcx+0x1D0]; GetPatchShader 0x1e2d40 loads [rcx+0x1E8] and [rcx+0x1F0]",
+  "4_where_the_names_come_from": "TerrainType::Load 0x1e1940 reads a .dbr record whose field names I extracted from the strings that Load references"
+ },
+ "dbr_fields_read_by_TerrainType_Load": [
+  "ActorName",
+  "TextureFileName1",
+  "BumpMapFileName1",
+  "HeightMapFileName",
+  "GlowMapFileName",
+  "BladeTextureFileName",
+  "ShaderType",
+  "ShaderParallax",
+  "surfaceType",
+  "ultraquality",
+  "affectedByWind",
+  "transparent",
+  "Unwalkable",
+  "minimapRed",
+  "minimapGreen",
+  "minimapBlue",
+  "MinimumBladeOpacity",
+  "BladeWidth",
+  "BladeHeight",
+  "BladeSpacing",
+  "BladeVariations",
+  "VariationProbability",
+  "VariationClumpiness",
+  "NoiseScale",
+  "clutterMesh"
+ ],
+ "evidence_from_the_shipped_database": {
+  "file": "database/database.arz, 58529720 bytes",
+  "terraintexture_records": "159 distinct records/terraintextures/... strings",
+  "sample_records": [
+   "records/terraintextures/earth/flat_dirtgravelybrown.dbr",
+   "records/terraintextures/manmade/flat_fieldstonegray.dbr",
+   "records/terraintextures/manmade/flat_flagstone.dbr",
+   "records/terraintextures/manmade/flat_hexagonaltiles.dbr"
+  ],
+  "string_table_shape": "length prefixed strings, for example a 41 byte value terrain textures/manmade/fieldstone01.tex, then field names ShaderParallax (14) and ShaderType (10) stored separately, then more values",
+  "amusing_finding": "one record carries the developer note MOAR BROWNER, which shows these are hand authored asset strings"
+ },
+ "why_disassembly_could_not_finish_this": "the shader names are asset data. Code only selects between four preloaded pointers by quality level. To know what those pointers point at, you must read the .dbr, which is what I have now done at the field name level.",
+ "conclusion_for_the_users_question": {
+  "what_is_now_fully_mapped": "height sampling and interpolation, opacity sampling and interpolation, layer count and record layout of 24 bytes, cell size of 8 world units, block decomposition with stride 9 and span 10, XZ barycentric triangulation, and the shader selection chain including which field of which record type supplies the shader",
+  "what_a_faithful_rebuild_still_needs": "the actual shader effect files, which live as compiled shaders inside the archives, plus the constant table those shaders declare. Those are data files rather than logic, so reproducing them means shipping the effect rather than re implementing the maths",
+  "honest_answer": "terrain can now be built with recovered geometry, recovered layer selection, recovered opacity and recovered world scale. The single remaining piece is not logic at all: it is the compiled shader asset, which is data I have located the name of but not yet opened"
+ },
+ "artifacts": [
+  "r1-engcode-run74/inspection.json"
+ ]
+}

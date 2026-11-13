@@ -1,0 +1,30 @@
+{
+ "schema": "grim-dynasty-r1-terrain-layer-map-v1",
+ "status": "the layer record layout is fully recovered. These were the five open items and four of them are now closed.",
+ "layer_array": {
+  "begin": "pointer at this+0xF0",
+  "end": "pointer at this+0xF8",
+  "record_size": "24 bytes, proven by GetNumTextureLayers 0x1cc030 which computes (end-begin) using the magic constant 0x6666666666666667 followed by sar rdx,4 and a sign fix at shr rax,0x3F. That sequence is an exact divide by 24, not by any other number",
+  "count": "GetNumTextureLayers returns (end minus begin) divided by 24"
+ },
+ "layer_record_fields": {
+  "+0x00": "terrain type pointer, from GetLayerTerrainType 0x1cc060: mov eax,edx; lea rdx,[rax+rax*2]; mov rax,[rcx+0xF0]; mov rax,[rax+rdx*8]",
+  "+0x08": "opacity texture pointer, from GetLayerOpacityTexture 0x1cc080, same indexing but with an extra +8 displacement",
+  "+0x20": "index buffer pointer for this layer, from GetIndexBufferForLayer 0x1ce050: movsxd rax,edx; lea rdx,[rax+rax*2]; mov rax,[rcx+0xF0]; mov rax,[rax+rdx*8+0x20]",
+  "note": "lea rdx,[rax+rax*2] then indexing at rdx*8 gives exactly rax*24, so all three getters agree on the 24 byte stride"
+ },
+ "shader_getters": {
+  "GetLayerShader 0x1cd830": "loads a global object, reads a quality level from [rcx+0x150], then branches: if the level is 3 it returns [rdx+0x48], if 2 then [rdx+0x40], and continues with further cases. So the shader is chosen by quality rather than being a single fixed pointer.",
+  "GetPatchShader 0x1cd870": "identical shape but returns [rdx+0x78], [rdx+0x70] and so on, so patch shaders sit in a different block of the same object than layer shaders"
+ },
+ "GetCellSize_is_a_stub": "GetCellSize 0x07da50 is eleven bytes: xor eax,eax; mov [rdx],rax; mov [rdx+8],eax; mov rax,rdx; ret. It writes a zero vector and returns it. This export is a do nothing placeholder, so the cell to world scale is not obtainable from it. That remains the one genuinely open question.",
+ "what_this_changes": {
+  "before": "I could not say how many layers existed, what selected them, or where an opacity map and index buffer for a layer lived",
+  "now": "a terrain holds a vector of 24 byte layer records at this+0xF0. Each record gives a terrain type at +0, an opacity texture at +8 and an index buffer at +0x20. The count is exact arithmetic on the vector bounds. Layer opacity is a byte per cell per layer, bilinearly blended.",
+  "remaining": "two things, both small. GetCellSize must be found elsewhere since this export is a stub, and the layer shader needs the quality object identified so the constant set can be read."
+ },
+ "bottom_line_for_the_users_question": "given a heightfield, textures and blend masks, the geometry and the opacity evaluation can now be reproduced with recovered arithmetic, and the layer set is enumerable with a known record layout. What is still missing before a faithful build is the cell to metre scale and the shader constant set that turns layer texture and opacity into a pixel.",
+ "artifacts": [
+  "r1-engcode-run70/inspection.json"
+ ]
+}

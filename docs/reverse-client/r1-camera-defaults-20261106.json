@@ -1,0 +1,26 @@
+{
+ "schema": "grim-dynasty-r1-camera-defaults-v1",
+ "status": "GameCamera constructor constants recovered",
+ "module": "Game.dll",
+ "function": "GameCamera::GameCamera 0x2be3b0 (309 bytes)",
+ "constants_written_by_ctor": {
+  "+0x140": 0.12,
+  "+0x568": 40.0,
+  "+0x56c": 15.0,
+  "+0x570": 1.0,
+  "+0x574": 150.0,
+  "+0x57c": 89.0,
+  "+0x588": 0.5,
+  "+0x58c": 0.001,
+  "+0x590": 150.0,
+  "+0x594": 1.0
+ },
+ "interpretation_high_confidence": {
+  "zoom_range": "15.0 and 40.0 sit at +0x568 and +0x56c; Grim Dawn's third person camera distance is in exactly this range, and ResetToDefaults reads +0x590 and +0x594 right after zeroing +0x55c",
+  "pitch_limit": "89.0 at +0x57c is the classic near-90 degree pitch clamp used to avoid gimbal lock in an orbiting camera",
+  "move_extents": "150.0 appears twice, at +0x574 and +0x590, consistent with camera movement extents set by SetMovementExtents 0x2bf5a0"
+ },
+ "interpretation_low_confidence": "the remaining values 0.12, 1.0, 0.5 and 0.001 are plausible as smoothing, sensitivity and epsilon constants but I have not proven which field is which",
+ "how_this_was_found": "I built a generic code window decoder for Game.dll because the existing one was hard-wired to Engine.dll; it assembles a synthetic PE containing only the requested bytes and runs dumpbin on it, read only.",
+ "next": "call ResetToDefaults and the zoom and yaw accessors on a live GameCamera, or continue statically through UpdateTarget 0x2beb10 and Update 0x2bf870 to recover the exact eye position formula"
+}

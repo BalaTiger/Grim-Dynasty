@@ -1,0 +1,29 @@
+{
+ "schema": "grim-dynasty-r1-container-format-v1",
+ "status": "characterised the archive block encoding enough to say what it is not, and hit a hard allocation wall on gdx3",
+ "the_ff27_lead_was_wrong": "I first took the bytes ff 27 at the start of every block to be a container prefix. It is not. Searching the first 4 MB of the main world map block found ff 27 twelve times at offsets 0, 161896, 162724, 182272, 224640, 230122, 231031, 231787, 231850, 236781, 241417 and 241883, with wildly irregular gaps from 63 to 161896 bytes. A real marker would recur at block boundaries; this recurs wherever the byte pair happens to fall in the data.",
+ "what_the_encoding_actually_looks_like": {
+  "plaintext_head": "after ff 27 the payload begins with the literal string MAP and then readable paths such as Quests/bounties/bl/bq_bl01.qst, so the head of the stream is not compressed",
+  "the_repeating_pattern": "after .qst the bytes run 22 00 0a 1f 32, 22 00 0e 1f 33, 22 00 0e 1f 34 and so on through 1f 39, that is 0x32 to 0x39 which are the ASCII characters 2 through 9. Later the pattern 54 01 0e 1f 31 repeats many times, where 0x31 is the character 1",
+  "reading": "1f followed by a byte looks like a literal, and sequences like 22 00 0a and 54 01 0e look like copy or match tokens. That is the shape of a custom LZ or dictionary coder, not deflate, not LZMA, and not LZ4 framing",
+  "negative_tests": "zlib decompression at every offset from 0 to 8191 with window bits 15, -15 and 31 produced no valid stream. Byte frequency over the first 4 MB is dominated by 0x00 at 679609 occurrences and 0xFF at 173242, which is not the profile of a deflate stream",
+  "why_the_file_still_shrinks": "the ratio is 3.7 to 1 on the main world map, and the repetition of the literal-character pattern across thousands of near identical asset paths is exactly what such a coder would exploit"
+ },
+ "the_gdx3_wall": {
+  "entry": "gdx3 Levels.arc, fileIndex 3, block offset 707756, stored 656073730, raw 2575562500",
+  "decoder_result": "the game's own decoder returns a null buffer. It allocates the full raw size internally, so a 2.4 GB single allocation is refused. The host reports decoded buffer null and exits",
+  "what_I_fixed_first": "the raw length had been read as a signed 32 bit value, which showed -1719404796. Reading unsigned gives the true 2575562500. I also added a chunked writer so the output file itself can exceed 2 GB",
+  "what_did_not_help": "adding a config file with gcAllowVeryLargeObjects enabled did not change the outcome, because the failing allocation happens inside the game decoder's own heap path rather than in the host's byte array",
+  "free_memory": "6.79 GB free of 31.77 GB, so this is an allocation rule, not a shortage"
+ },
+ "honest_boundary": "I can describe the encoding in outline and I know precisely which file is unswept, but I cannot decompress that file without either finishing the custom decoder or making the game's decoder allocate less. Neither is done.",
+ "what_the_sweep_did_establish": {
+  "searched": "about 4.4 GB across five map files",
+  "found": "365 region names, 2487 terrain texture references, and 11 correctly shaped 64x64 terrain slots in the main world map that are entirely zero and preceded by 0xFFFFFFFF padding",
+  "not_found": "any real terrain heightfield, in float, longest-run or int16 form"
+ },
+ "next_paths_if_this_is_pursued": [
+  "finish the custom coder by decoding the literal and match tokens, starting from the observed 1f-literal pattern, validated by requiring the round trip to reproduce the known 818 MB main world map exactly",
+  "or drive the real client so its terrain object is built in memory, then read the height array at +0xA8 through the recovered offsets"
+ ]
+}

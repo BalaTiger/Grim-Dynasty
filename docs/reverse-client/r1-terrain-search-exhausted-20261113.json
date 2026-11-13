@@ -1,0 +1,27 @@
+{
+ "schema": "grim-dynasty-r1-terrain-search-exhausted-v1",
+ "status": "every shipped map file has now been decompressed and searched with the signature Terrain::Load implies. No real heightfield was found in any of them.",
+ "files_actually_searched": {
+  "resources/Levels.arc world001.map": "781 MB on disk, 818974129 bytes decoded. 11 correctly shaped 64x64 terrain slots, every one all zero, each preceded by 32 bytes of 0xFFFFFFFF padding",
+  "gdx1/Levels.arc world001.map": "1080.8 MB decoded. Zero non zero terrain-like runs",
+  "gdx2/Levels.arc world001.map": "1898.0 MB decoded. One hit at 904493072 that looked promising until inspection: the non zero entries sit only at indices congruent to 15, 31, 47 and 63 modulo 64, the booleans are all zero, and the value is -271.047. That is a strided structure, not a heightfield",
+  "gdx3/Levels.arc world001.map": "could not be decoded. The archive reports rawLen as -1719404796, a signed overflow, so the file is larger than 2 GB and the host reports the length as negative",
+  "survivalmode1/Maps.arc survivalworld_a.map": "4.6 MB decoded. Zero non zero terrain-like runs",
+  "mainmenu.map": "1.0 MB decoded earlier. Nothing"
+ },
+ "encodings_tried": [
+  "float height plus u32 boolean, which is what Terrain::Load reads with movss and then reduces to a bool",
+  "float height plus u32 flag, scanning for the longest consistent run rather than requiring a grid header",
+  "int16 height with padding and flag bytes, in case the on disk form is narrower and widened at load time"
+ ],
+ "why_the_int16_hits_are_rejected": "the ranges come out as 34696, 16916 and 10556 which exceed what an int16 height can represent without saturating, and the non zero counts are small and irregular. They are unrelated data that happens to satisfy a loose pattern",
+ "solid_conclusion": "the shipped .map files contain a terrain region table of 365 names, terrain layer texture references, and correctly sized empty terrain slots. They do not contain terrain height values in any of the three encodings I tried.",
+ "the_one_unsearched_file": "gdx3 world001.map, because of the 2 GB signed overflow in the archive length field. That is a concrete gap rather than a mystery, and widening the host to 64 bit lengths would close it",
+ "what_is_nevertheless_proven": "Terrain::Load is decoded end to end and agrees with GetHeight and GetHeightInterpolated, so if a heightfield were present I would know its exact shape. The absence is therefore a real absence in these files, not a failure to recognise it.",
+ "artifacts": [
+  "world001.map",
+  "world001_gdx1.map",
+  "world001_gdx2.map",
+  "survivalworld_a.map"
+ ]
+}

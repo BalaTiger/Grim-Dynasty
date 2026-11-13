@@ -1,0 +1,39 @@
+{
+ "schema": "grim-dynasty-r1-terrain-mesh-format-v1",
+ "status": "terrain mesh geometry located, extracted and structurally decoded",
+ "source": "resources/Level Art.arc which lists 3360 meshes, 91 of them under terrain/, split as rocks 97 entries, cliffs 23, wastes 13",
+ "chosen_mesh": "terrain/cliffs/cliff_slate_20x20_01.msh because the map file explicitly references records/level art/terrain/cliff_slate_20x20_01.dbr, so this mesh is the terrain that level actually uses",
+ "extracted": "191197 bytes via the archive path 'Level Art/terrain/cliffs/cliff_slate_20x20_01.msh', again using the archive-name prefix rule",
+ "file_layout": {
+  "header": "ASCII MSH, then u32 version 3, then a short field list",
+  "tag_4_at": 52,
+  "tag_4_payload": 146920,
+  "tag_4_note": "payload begins with five u32 semantic ids 0,4,1,2,3, which is position, texcoord, normal, tangent, binormal. There is no blend index or blend weight, which is consistent with Shaders/standardstatic.ssh, a static rather than skinned shader.",
+  "tag_5_at": 146980,
+  "tag_5_note": "146980 equals 52 + 8 + 146920 so the two tags abut exactly",
+  "tag_5_payload": 30268,
+  "faces": 5036,
+  "index_start": 146996,
+  "index_width": "u16",
+  "shader": "Shaders/standardstatic.ssh, and the material names specularColor among its constants"
+ },
+ "vertex_layout": {
+  "start": 80,
+  "stride": 56,
+  "count": 2623,
+  "proof": "146888 divided by 2623 is exactly 56.0, and 2623 is the index maximum plus one, so the count is pinned by the index data itself rather than guessed",
+  "fields": {
+   "+0": "normal float3, unit length for 2622 of 2623",
+   "+12": "position float3, spans -10.1 to 10.8 in X, -10.2 to 14.5 in Y, -6.2 to 5.7 in Z",
+   "+24": "float, 0.08 to 2.23",
+   "+32": "tangent float3, unit length for all 2623",
+   "+44": "bitangent float3, unit length for all 2623"
+  },
+  "uv_note": "no slot in the 56 byte record stays inside [0,1] for 90 percent of records, so this mesh's texcoord is either outside the sampled slots or wrapped beyond [0,1]. Unresolved."
+ },
+ "geometry_nature": "the Y span is 24.6 units and the X span 20.9, matching the 20x20 in the asset name. Since Y spans 24.6 while Z spans only 12, this mesh is a vertical wall rather than flat ground, so it is a cliff face and not something a character can stand on.",
+ "consequence_for_the_goal": "to stand the character on ground I need a genuinely flat terrain piece or the level heightfield, not this cliff. All 23 cliff meshes and the 13 waste meshes are candidates to inspect next, and the menu level may simply not contain flat terrain at all.",
+ "files": {
+  ".tooling/terrain-extract/cliff_slate_20x20_01.msh": "191197 bytes"
+ }
+}

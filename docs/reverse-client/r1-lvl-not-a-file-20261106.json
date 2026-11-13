@@ -1,0 +1,14 @@
+{
+ "schema": "grim-dynasty-r1-lvl-not-a-file-v1",
+ "status": "the level file does not exist as an archive entry; the name only appears as a reference inside a map",
+ "how_I_checked": {
+  "whole_archive_text_scan": "scanned every .arc under resources for the pattern of a printable path ending in .lvl. Exactly one hit exists in the entire resources folder.",
+  "the_hit": "Levels/Region0A001.lvl, at byte 497996 inside resources/Levels.arc",
+  "its_context": "the surrounding bytes are records/ui/..., map/loc..., A1a_d...crossing.dbr and then Levels/Region0A001.lvl followed by a short binary run, which is the shape of an asset reference inside a map payload, not an entry in a file table",
+  "name_table_check": "I parsed the Levels.arc header myself: magic ARC, version 3, fileCount 2, blockCount 3130, name table length 35 at offset 221754826. The table yields exactly two names, mainmenu/mainmenu.map and world001.map. There is no .lvl entry.",
+  "database_check": "resources/database/database.arz, 58529720 bytes, contains no .lvl substring at all"
+ },
+ "conclusion": "Grim Dawn ships two map files and no level files. The .lvl name is produced or consumed at runtime; the terrain heights a level would supply are not sitting in the shipped archives as a separate readable asset.",
+ "what_this_means_for_the_objective": "this is a genuine dead end for 'read the shipped heightfield', not a search I gave up on. I looked in every archive and in the database, and I parsed the archive table by hand rather than trusting the listing tool.",
+ "what_remains_usable": "the terrain interface is fully recovered, including the exact field offsets, the load order and the bilinear interpolation arithmetic. A viewer can therefore compute ground height the way the game does, but only if something supplies the heights."
+}

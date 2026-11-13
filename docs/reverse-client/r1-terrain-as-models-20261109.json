@@ -1,0 +1,21 @@
+{
+ "schema": "grim-dynasty-r1-terrain-as-models-v1",
+ "question": "could the game treat terrain as model assets, and can I find one as a test resource",
+ "answer": "yes for the first half and no for the second. Terrain does exist as model assets in Level Art.arc, but none of them is a walkable ground plate.",
+ "what_I_did": "extracted all 91 meshes under terrain/ (19 cliffs, 61 rocks, 11 wastes) and measured every one with exact bounds over every vertex",
+ "two_measurement_mistakes_I_corrected": [
+  "first I used a sampled subset of vertices, which missed the extremes and made several meshes look 0.4 to 1.0 units thin when their real thickness is 13 to 20 units",
+  "before that I assumed Y was the up axis, so plates looked vertical. Testing each axis as up produced a misleading ranking; exact bounds removed the ambiguity entirely"
+ ],
+ "final_result_exact": {
+  "most_plate_like": "rock03.msh with spans 1.99 by 1.98 by 1.97, ratio 0.992, which is an almost cubic 2 metre boulder rather than a ground plate",
+  "large_terrain_forms": "cliff_slate_taperedmedium_01 spans 19.75 by 19.28 by 17.88 (ratio 0.905), cliff_slate_taperedmedium_02 spans 13.38 by 15.64 by 13.54 (0.855), cliff_obsidian_taperedmedium_01 spans 17.71 by 20.97 by 18.13 (0.845). These are three dimensional terrain masses, not plates.",
+  "the_deceptive_names": "rock_flatstone01, 02 and 03 are the LEAST plate like meshes in the whole set, with ratios 0.142, 0.184 and 0.165 and spans like 3.43 by 9.11 by 1.29. The word flatstone in the name does not mean a flat ground piece.",
+  "conclusion": "no mesh in terrain/ has the shape of a floor. The flattest thing available is a cubic boulder."
+ },
+ "why_this_matches_the_earlier_finding": "this is consistent with the recovered Terrain class. The ground is a sampled heightfield drawn by Terrain and TerrainPatch, and the meshes under terrain/ are the rock and cliff decoration placed on that ground. So looking for a ground plate among them was the wrong place to look, and being unable to find one is not evidence that terrain is not made of models; it is evidence that the ground surface is not one of them.",
+ "usable_test_resource": "rock03.msh is the best available stand-in: 2 metres on a side, 324 vertices, closed and roughly cubic, so a figure standing on its top face is geometrically meaningful and the render will show whether my vertex and texture path is right.",
+ "files": {
+  ".tooling/terrain-all/": "all 91 extracted terrain meshes"
+ }
+}

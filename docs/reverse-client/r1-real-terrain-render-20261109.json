@@ -1,0 +1,39 @@
+{
+ "schema": "grim-dynasty-r1-real-terrain-render-v1",
+ "status": "the character is rendered standing on a genuine shipped terrain asset with its shipped texture",
+ "which_asset": "Level Art.arc, terrain/cliffs/cliff_slate_taperedmedium_01.msh, and its base texture Level Art/terrain/rocks/rock_slateMossy01A_dif.tex",
+ "asset_facts": {
+  "terrain_mesh": "247749 bytes decoded, 5 attributes, stride 56, 6220 vertices, 2974 faces, semantic ids 0,4,1,2,3",
+  "terrain_texture": "2796356 bytes, TEX container with DDSR, 2048 by 2048 DXT1, 12 mip levels, rebuilt with the level order reversed so the consumed byte count equals the file length exactly",
+  "texture_verification": "the rebuilt base level has 23539 distinct colours, mean RGB 58.8 56.1 37.0 and a uniform 4x4 grid of averages, which is a continuous slate surface rather than a scrambled atlas"
+ },
+ "two_parsing_mistakes_corrected_here": [
+  "I first looked for the terrain UV pair by requiring both components to stay inside [0,1]. Terrain textures tile, so the real UV range is -0.387 to 1.650 and 300 to 400 vertices per slot pass that test at best, which is why my detector reported no UV at all",
+  "the fix was to read the semantic id list from the tag 4 header and derive the attribute offsets from it: id 0 position 3 floats, id 4 texcoord 2 floats, id 1 normal 3, id 2 tangent 3, id 3 binormal 3. That puts texcoord at +12 and normal at +20, matching the character mesh"
+ ],
+ "construct_vs_recovered": {
+  "recovered_and_used": [
+   "the terrain mesh geometry",
+   "the terrain base texture, with the DDSR mip order handled correctly",
+   "the character mesh and texture",
+   "the camera field of view of pi/3 radians and near plane 1.0",
+   "the height interpolation arithmetic"
+  ],
+  "still_constructed": [
+   "the camera framing distance, 9.0 here, rather than the recovered default of 40",
+   "the orbit formula from target plus distance and angles to eye position",
+   "the light model",
+   "the choice of where on the block the figure stands"
+  ]
+ },
+ "output": {
+  "real_terrain_front.png": "980 by 720, 13970 distinct colours, 181038 bytes",
+  "real_terrain_3q.png": "980 by 720, 12019 distinct colours, 205072 bytes",
+  "note": "the dominant non-background colours are (60,58,45) and (55,53,41), which are the slate texture tones, so the terrain surface really is being sampled rather than flat filled"
+ },
+ "what_this_answers": "terrain is indeed shipped as model assets and one of them serves as a test resource. What does not exist among those models is a flat floor plate: the flattest of all 91 is rock03 at 1.99 by 1.98 by 1.97, an almost cubic boulder. So the ground a player walks on is still the heightfield surface; these meshes are the rock and cliff forms placed on it.",
+ "files_in_docs": [
+  "r1-real-terrain-front-20261109.png",
+  "r1-real-terrain-3q-20261109.png"
+ ]
+}

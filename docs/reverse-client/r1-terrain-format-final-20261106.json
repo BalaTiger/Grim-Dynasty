@@ -1,0 +1,21 @@
+{
+ "schema": "grim-dynasty-r1-terrain-format-final-v1",
+ "status": "scene mesh format fully solved and validated on four files; Level Art contains no flat ground",
+ "header_layout_proven": {
+  "tag4_offset": 52,
+  "tag4_fields": "u32 tag = 4, u32 payload bytes, u32 attributeCount, u32 vertexStride, u32 vertexCount, then one u32 semantic id per attribute",
+  "observed": "attributeCount 5, stride 56, vertexCount 254 on rock_flatstone01; the same pattern holds on cliff_slate_20x20_01 with 2623 and on the other two, and the semantic ids always read 0,4,1,2,3",
+  "vertex_start": "tag4 + 20 + 4 times attributeCount, which is offset 92 in all four samples",
+  "position_offset": "+0 inside the record, established by taking the 4-byte slot whose triple spans the widest range, which agrees across all four files",
+  "tag5_layout": "immediately after the tag 4 payload: u32 tag = 5, u32 payload bytes, u32 faceCount, then u16 indices",
+  "cross_check": "payload minus the 20 byte attribute header minus a 12 byte trailer, divided by vertexCount, equals stride exactly, and vertexCount equals the index maximum plus one"
+ },
+ "validation": "four meshes parse with the identical layout: cliff_slate_20x20_01 (2623 verts, 5036 faces), rock_flatstone01 (254 verts), rock_flatstone02 (302 verts), rock_flatstone03 (98 verts)",
+ "the_important_negative": {
+  "finding": "every one of these meshes is taller than it is wide. The vertical to horizontal ratio of the bounding box is 1.18 for the cliff, 2.66, 2.49 and 1.98 for the three flatstones",
+  "meaning": "they are vertical rock and cliff props placed into a level, not walkable ground",
+  "implication": "Level Art.arc holds scene and terrain decoration meshes. The ground the player stands on is not among them, which is consistent with Grim Dawn generating terrain from a heightfield plus terrain textures rather than placing flat mesh tiles."
+ },
+ "consequence": "Standing the character on real ground requires the level heightfield, not a mesh from this archive. That is the next thing to look for, and the .lvl payload referenced by the map file is still unfound.",
+ "reusable_tool": ".tooling/terrain_msh.py parses this family of meshes generically: it locates the tags, reads the attribute count, stride and vertex count from the tag 4 header rather than guessing, and derives the position slot by span."
+}

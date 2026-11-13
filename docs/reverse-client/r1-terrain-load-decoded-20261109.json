@@ -1,0 +1,19 @@
+{
+ "schema": "grim-dynasty-r1-terrain-load-decoded-v1",
+ "status": "Terrain::Load 0x1c6d30 decoded end to end. The terrain stream layout is now known exactly, so searching for it by byte pattern is no longer necessary.",
+ "stream_layout": {
+  "1_width": "u32, stored to this+0x60. The code then checks that width-1 AND-ed with its own negation equals width-1, which holds only when width is a power of two. The same check runs for height. A non power of two is rejected.",
+  "2_height": "u32, stored to this+0x64",
+  "3_allocations": "after the two counts it allocates four arrays: (w*h)*8 bytes to +0xA8, (w*h)*12 to +0xB0, (w*h)*24 to +0x120, and (h-1)*(w-1) bytes to +0xB8",
+  "4_subobject_count": "u32, then that many sub object entries are read. Each entry is a u32 length followed by that many bytes of a string whose first character must be a backslash, and each is passed to a sub loader at 0x180005530",
+  "5_height_pass": "loops w*h times. Each iteration reads one float into [this+0xA8][i*8] and then one u32 which is reduced to a boolean and stored at [this+0xA8][i*8+4]. So a height record is exactly 8 bytes: a float height and a one byte flag.",
+  "6_base_height_pass": "loops w*h times reading three floats per cell into [this+0xB0][i*12], [i*12+4] and [i*12+8], which is a 12 byte triple per cell.",
+  "7_flag_pass": "loops (w-1)*(h-1) times reading one u32 per cell, reduced to a boolean into +0xB8"
+ },
+ "why_this_matters": "the 8 byte record matches the accessor I decoded earlier, GetHeight 0x1cc700, which reads movss from [rows+index*8]. Two independent paths agree on the record shape.",
+ "search_signature_now_known": "a terrain block in a stream is: a power of two width, a power of two height, then w*h repetitions of {float height in a sane range, u32 that is almost always 0 or 1}. That last constraint is strong enough to identify the data unambiguously, which my earlier searches lacked.",
+ "what_I_still_cannot_say": "whether the .lvl payloads are embedded in world001.map or built at load time. What I can now do is search for the exact signature rather than for a guessed grid size.",
+ "files": [
+  "docs/reverse-client/r1-engcode-run61/inspection.json"
+ ]
+}

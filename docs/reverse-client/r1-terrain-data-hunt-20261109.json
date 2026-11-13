@@ -1,0 +1,23 @@
+{
+ "schema": "grim-dynasty-r1-terrain-data-hunt-v1",
+ "status": "terrain-related structures confirmed in the world map; the height samples themselves still not located",
+ "confirmed_by_decompressing_world001_map": {
+  "file": "818974129 bytes, magic MAP",
+  "region_table": "365 entries named Levels/RegionXXXXXX.lvl, all names exactly 22 characters, entries spaced 158 to 167 bytes apart so the record contains variable trailing data rather than being fixed size",
+  "record_shape": "observed on Region0A001: a preceding .dbr path string, then 16 00 00 00 which is the string length 22, then the 22 character path, then 8 bytes that look like an id or checksum 0f 9b e9 09 26 8c 17 00, then a parameter block",
+  "parameter_block_read_as_u16": "23 then 64 then 22, then 64, 64, 27, 64, 64, 0, and 0xFF80. The repeated 64 lines up with TerrainBase::blockSize being 10, since 64 blocks of 10 cells is 640 cells per side",
+  "terrain_texture_references": "2487 distinct records/terraintextures/... strings, including flat_rockdark.dbr 122 times, flat_dirtgravelygray 108, flat_dirtgravelybrown 99, grass/poly_grassautumnmeadow 123, plants/poly_cattailsmixedmud 168"
+ },
+ "hunt_for_the_height_samples": {
+  "method": "searched the whole 818 MB file for the u32 pair 64,64 which appears 640 times, then for each hit checked whether 4096 floats follow that stay in a sane range and vary",
+  "hits": "27 hits passed the loose test",
+  "all_rejected": "on closer inspection every one is spurious. The values decode to magnitudes around 1e32, and the rows read 0.0, 0.0, -0.0, 0.0, which is zero padding inside an unrelated structure, not a height field",
+  "conclusion": "the 64,64 pairs belong to some other record type, most likely matrices or per-region parameters, and are not grid dimensions for a float height array"
+ },
+ "honest_state": "I found the terrain layer texture references and a per-region table, which supports the user's point that the data exists. I did not find the actual height samples. My searches for them have been guess-driven and have produced only spurious hits.",
+ "what_would_settle_it": "read Terrain::Load 0x1c6d30 properly rather than pattern-matching bytes. It is 1268 bytes and I have only decoded its first fifty instructions, which covered the two sample counts. The rest of it shows exactly what it reads next and in what order, and that removes the guessing entirely.",
+ "artifacts": [
+  "world001.map decompressed",
+  "r1-terrain-data-found-20261109.json"
+ ]
+}
