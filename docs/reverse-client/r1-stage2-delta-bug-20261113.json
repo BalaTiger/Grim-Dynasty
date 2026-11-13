@@ -1,0 +1,21 @@
+{
+ "schema": "grim-dynasty-r1-stage2-delta-bug-v1",
+ "status": "the hierarchy is correct. The remaining defect is in how I associate the second animation track with a bone, and I can state the failure mode exactly.",
+ "what_is_now_proven_correct": {
+  "hierarchy": "the derived parent table reads correctly for all 57 bones: spine chain Bip01 to Pelvis to Spine to Spine1 to Neck to Head, both legs, both arms, the fingers, the weapon attach points, and the cloth chains CoatTail_LT01 to LT02, LB01 through LB05, 01 to 02 to 03, and Coat_Loin_1 to 2 to 3",
+  "bind_pose": "column major rotation, spine rising 1.364 to 2.255, feet at 0.045, thighs symmetric at plus and minus 0.144",
+  "no_bone_flies_in_bind": "under the derived hierarchy every bind world position has magnitude under 2.26 and the cloth bones sit around 1.5, near the pelvis. So the hierarchy does not displace anything in bind"
+ },
+ "the_actual_defect": {
+  "symptom": "comparing bind against animated world heights shows the skeleton collapsing inward: Head goes from 2.255 down to 1.264, L Foot goes from 0.045 up to 1.393. Legs rise, head lowers",
+  "trace": "the shift accumulates down each chain: Spine minus 0.150, Spine1 minus 0.511, Neck minus 0.860, Head minus 0.990. On the leg, Thigh plus 0.197, Calf plus 0.821, Foot plus 1.348. Each link adds error, so the error is in the per bone local transform, not in one bad parent",
+  "the_bug": "I assumed every bone owns a rotation track immediately followed by its own translation track, at offset plus 101 frames times 28 bytes. Reading the translation at that offset runs past the end of the file for late bones, which proves the assumption false. The 109 blocks are 55 named rotation tracks plus 54 unnamed blocks, but they are not laid out as one pair per bone in the same order",
+  "consequence": "for many bones I am reading another bone's translation block as if it were this bone's delta, which injects a wrong offset that then accumulates down the chain"
+ },
+ "what_the_data_shows_about_the_pairing": "compared side by side, a bone's two blocks show one with a varying quaternion and (1,1,1) in the float triple, and one with an identity quaternion and a small varying triple. That much is right. What is wrong is the assumption that the second block always sits exactly 101 frames after the first",
+ "the_fix_is_bounded": "walk the 109 blocks in order, classify each as rotation or translation by which field varies, and bind each unnamed block to the nearest preceding named block. That is a local rule, checkable by requiring every bone to end up with at most one of each",
+ "artifacts": [
+  ".tooling/r1-stage2-pose.py",
+  "docs/reverse-client/r1-stage2-final-20261113.json"
+ ]
+}

@@ -1,0 +1,73 @@
+{
+ "schema": "grim-dynasty-r1-stage2-probes-solved-v1",
+ "status": "the AffineParts composition convention is now pinned by three runtime probes. Applying it to the real animation still fails, which relocates the problem: it is in the animation data, not in the composition.",
+ "the_three_probes_and_their_answers": {
+  "p1_Ax90_Bidentity": {
+   "input": "A written as (0.7071,0,0,0.7071), B written as (0,0,0,1)",
+   "rot9_out": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -1,
+    0
+   ]
+  },
+  "p2_Aidentity_Bx90": {
+   "input": "A written as (0,0,0,1), B written as (0.7071,0,0,0.7071)",
+   "rot9_out": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    -1,
+    0
+   ]
+  },
+  "p3_Az90_By90": {
+   "input": "A written as (0,0,0.7071,0.7071), B written as (0,0.7071,0,0.7071)",
+   "rot9_out": [
+    0,
+    0,
+    -1,
+    -1,
+    0,
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "note_on_p1_vs_p2": "both give the same result because A and B are the same rotation about the same axis in those two cases, so they cannot separate order. p3 uses different axes and is what actually pins it"
+ },
+ "the_solved_convention": {
+  "surviving_candidates": [
+   "q order xyzw, no transposes, order A*B, output transposed",
+   "q order xyzw, both transposed, order B*A, output not transposed"
+  ],
+  "these_are_the_same_thing": "transpose(A)*transpose(B) equals transpose(B*A), so the two survivors are one convention written two ways",
+  "component_order_is_settled": "wxyz is eliminated by all three probes, so the quaternions are (x,y,z,w)",
+  "the_rule": "the Coords rotation equals the transpose of matrixOf(A) times matrixOf(B), which matches CacheCoords processing +0x28 first and +0x0C second"
+ },
+ "what_this_does_not_fix": {
+  "result": "applying the solved convention to hero01_idle.anm gives 4.997 for animation-only, 4.242 with bind as A, and 4.103 with bind as B, all worse than the 1.937 the unsolved convention reached",
+  "what_that_means": "the composition convention is not the remaining error. The error is upstream, in how I read the animation itself: either which track belongs to which bone, or what the stored quaternions mean",
+  "the_scope_now": "bind pose is verified, hierarchy is verified, skin map is verified, track pairing is verified by its own criteria, and the AffineParts composition is now verified against the runtime. The only unverified link is the meaning of the animation quaternion values themselves"
+ },
+ "the_oracle_is_the_real_asset": {
+  "what_it_is": "PoseOracle.exe --stage10 constructs a SkeletalPose, sets a bone from AffineParts I choose, calls CacheCoords, and prints the rotation the game computed",
+  "why_it_matters": "it is a pure-math runtime oracle needing no device, no archive and no game process, and it already settled a question that twelve static sweeps could not",
+  "the_obvious_next_use": "feed the actual animation quaternion for one bone into the oracle and compare the game's Coords against my formula for that same bone. That turns the remaining question into a single comparison instead of a sweep"
+ },
+ "honest_position": "stage two still has no correct animated pose. This round moved the boundary: composition is solved and verified, so the remaining unknown is the animation data semantics. The delivered comparison window stands, with the bind pose correct and the animated panel labelled wrong",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-oracle-works-20261113.json",
+  ".tooling/r1-bootstrap-host-prepared/PoseOracle.exe"
+ ]
+}

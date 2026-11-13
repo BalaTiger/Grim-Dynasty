@@ -1,0 +1,29 @@
+{
+ "schema": "grim-dynasty-r1-anm-loader-attempt-v1",
+ "status": "LoadANMData decoded end to end. It does not read frame data, and the two pose getters turned out to be thin wrappers, so the frame layout is still not solved.",
+ "what_was_decoded": {
+  "LoadANMData 0x96180 (4195 bytes, all six remaining windows read)": "reads the header, allocates one 0x40 byte object per bone into the array at this+0xB0, and then spends the rest of its length on string comparison against short literals. There is not a single movss, movups or movdqu that writes to a caller supplied buffer anywhere in the function",
+  "conclusion_from_that": "the frame samples are not parsed during load. The loader keeps the raw pointer and the header values and defers the rest",
+  "GetNumBones 0x97430": "(end at this+0xB8 minus begin at this+0xB0) shifted right by 3, so bones are 8 byte pointers in a vector",
+  "GetBoneName 0x97460": "indexes that vector, adds 0x10 and treats it as a std::string, choosing the heap pointer when the stored capacity at +0x18 is 16 or more. So a bone object is 0x40 bytes with its name as a std string at +0x10",
+  "GetPose 0x975a0": "converts a time in seconds to a frame by multiplying by the frame rate from this+0xCC and by a float constant, then tail jumps into the shared sampler",
+  "GetFramePose 0x97600": "also tail jumps into the same sampler at 0x103622",
+  "the shared sampler 0x103622 (360 bytes)": "I decoded it expecting frame reading and found pure vector maths instead: it normalises three component triples taken from the destination and builds three mutually orthogonal axes by cross product, writing them to +0x0C, +0x18 and +0x20. That is orthonormal basis construction, the same kind of helper as WorldCoords::LookAt, not a frame decoder"
+ },
+ "why_the_track_layout_is_still_open": "the sampler at 0x103622 is entered by tail jump from both getters, which means the actual frame lookup happens before the jump, in code I have not identified. My earlier search for a float write inside LoadANMData was therefore looking in the wrong function.",
+ "what_is_solid_and_worth_keeping": {
+  "anm_header": "bones 56, frames 101, rate 30, first name length 11, first name Target_CTRL, payload from offset 32",
+  "bone_object_layout": "0x40 bytes, std string name at +0x10, vector of pointers at this+0xB0 with end at +0xB8",
+  "anm_has_named_sections": "LoadANMData compares against short literals and the class exposes GetNumCreateEntity, GetNumRemoveEntity and GetNumCallbackPoints, which explains why the payload does not divide evenly by bones times frames",
+  "skeleton_in_mesh": "46 named bones after the index block, each record being parent index, flag, 64 byte transform and a NUL terminated name",
+  "cross_check": "vertex blend indices resolve to 29, 26, 17, 31, 30 which are Head, Neck, Spine1, R Clavicle and L Clavicle in that list"
+ },
+ "honest_position": "stage two remains incomplete. I have the skeleton, the animation header and the loader's structure, but not the frame data layout, so I cannot pose the figure. Reporting the bind pose as an idle pose would be a false claim and I am not making it.",
+ "the_remaining_gap_in_one_line": "find the code between the frame index computation in GetPose and the tail jump at 0x103622, which is where a frame is actually turned into rotations",
+ "artifacts": [
+  "docs/reverse-client/r1-engcode-run80/inspection.json",
+  "docs/reverse-client/r1-engcode-run81/inspection.json",
+  "docs/reverse-client/r1-engcode-run82/inspection.json",
+  "docs/reverse-client/r1-engcode-run83/inspection.json"
+ ]
+}

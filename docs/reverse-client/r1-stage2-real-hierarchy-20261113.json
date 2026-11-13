@@ -1,0 +1,41 @@
+{
+ "schema": "grim-dynasty-r1-stage2-real-hierarchy-v1",
+ "status": "the real runtime bone hierarchy is read from the game, and it is not the one I had been deriving from bone names. This is the single most important result of stage two.",
+ "how_it_was_obtained": {
+  "route": "GraphicsEngine::LoadMesh is only four instructions and forwards to the manager at this+0x48. So the mesh resource manager is reachable at [engine+0x1f8]+0x48 without any name lookup",
+  "construction": "GraphicsMesh constructor 0xb1520 takes (self, BaseResourceManager*, const std::string&). Initialize 0xb3d70 takes (self, const std::string&, const void* data, int len) and returns an InitResult",
+  "data": "the raw .msh bytes already extracted from the archive, 478813 bytes for hero_body_noarmor.msh, handed straight to Initialize",
+  "result": "Initialize returned 0 and the object went from +0x90 equal zero and +0xe8 null, to +0x90 equal 56 and +0xe8 pointing at a real bone array"
+ },
+ "the_hierarchy": {
+  "count": 56,
+  "root": "index 0, parent minus one",
+  "max_depth": 12,
+  "shape": "0 is the root, 1 hangs off 0, 2 through 9 hang off 1, and the rest fan out from there",
+  "storage": "parent index at runtime bone record plus 0x88, record stride 0x98",
+  "file": ".tooling/runtime-parents.json, 56 entries"
+ },
+ "the_alignment_question": {
+  "file_records": 57,
+  "runtime_bones": 56,
+  "finding": "the runtime array omits the file's Target_CTRL record at index 0, so runtime bone k corresponds to file record k+1",
+  "evidence": "with no offset the bind skeleton spans only 0.531 units and the spine sits at height 0.18; with an offset of one it spans 2.049 units from 0.081 to 2.130, which is a human figure",
+  "caveat": "one bone still lands implausibly, Bone_Shoulder_R at height 0.081, so a few name to record pairs may still be off even though the overall span is right"
+ },
+ "what_changed_measurably": {
+  "before_with_a_name_derived_hierarchy": "posed bounds Y[0.210, 2.879] against a bind of Y[-0.019, 2.537], so the figure floated 0.23 above the ground",
+  "after_with_the_real_hierarchy": "posed bounds Y[0.019, 2.302], so the feet are on the ground again and maximum vertex displacement improved from 1.937 to 1.744",
+  "interpretation": "the chain was a real source of error, exactly as the accumulating displacement pattern suggested. It was not the only one"
+ },
+ "what_is_still_wrong": {
+  "remaining_displacement": "1.744, where a standing idle should be around 0.2",
+  "the_pattern": "every bone shifts upward by roughly 0.18 to 0.32 uniformly, which points at the root bone's translation being applied as a delta to an already correct local offset, or the reverse",
+  "the_next_check": "compare Bip01's animated world position against its bind world position directly. If the root alone moves by the amount the whole body shifts, the root translation is the last error"
+ },
+ "honest_position": "stage two now has the true hierarchy, the verified rotation formula, the verified bind pose and the verified skin map. It still has no correct idle pose, but the remaining error is now a uniform vertical offset attributable to the root, not an unexplained whole body collapse",
+ "artifacts": [
+  "docs/reverse-client/r1-stage11-loadmesh-not-mesh-20261113.json",
+  ".tooling/runtime-parents.json",
+  ".tooling/r1-bootstrap-host-prepared/MeshRaw.exe"
+ ]
+}

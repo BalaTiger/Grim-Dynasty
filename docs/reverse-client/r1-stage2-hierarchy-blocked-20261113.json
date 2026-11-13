@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-stage2-hierarchy-blocked-v1",
+ "status": "stage two is blocked on one field. Everything else is recovered and verified. I have exhausted the plausible readings of the record and none yields a valid hierarchy.",
+ "what_is_fully_solved": {
+  "bind_pose": "88 byte records, 57 of them: 32 byte name field, u32 at +0x20, u32 at +0x24, 3x3 rotation at +0x28, float3 bind position at +0x4C. The rotation is verified by 56 of 57 records having unit length rows, and the positions are verified by exact left right symmetry and by a root height that matches the figure",
+  "animation": "109 tracks, 101 frames at 28 bytes, 30 fps, one orientation track and one delta translation track per bone, verified by unit quaternion scoring",
+  "skin_weights": "BLENDINDICES four bytes at vertex +32 and BLENDWEIGHT float4 at +36",
+  "a_geometric_check_of_the_parent": "distance from Bip01 Spine's bind position to Bip01 Pelvis is 0.096, while to its record neighbour CoatTail_LT it is 0.243 and to Spine1 it is 0.229. So the true parent is Pelvis, which confirms the anatomy but also proves the record order does not encode the hierarchy"
+ },
+ "the_field_that_does_not_work_as_a_parent": {
+  "at_plus_0x20": "reads as a forward link: from Bip01 it walks Pelvis, Spine, Spine1, Neck, Head, L UpperArm, L Forearm, L Hand, L Fingers, Weapon_L, which is a preorder traversal, not a parent link",
+  "at_plus_0x24": "reads as a small count. Bip01 has 8, Spine has 3, Neck has 3, UpperArm has 3, Hand has 3, and many leaves have 0. It behaves like a child count but the values sum to 55 against 56 expected children, so it is close but not exact"
+ },
+ "the_readings_I_tested": [
+  "plus 0x20 as a direct parent index: correct spine walk but made coat bones the parents of the spine",
+  "parents derived by stacking along that chain: gave Spine a parent of CoatTail_LT",
+  "preorder recursion using plus 0x24 as a child count: consumed 56 of 57, but assigned Spine a parent of CoatTail_LT and put both thighs under Spine1",
+  "subtree range inference using plus 0x20 as the index just past the subtree: the values repeat, 29 four times and 45 four times, which a subtree end cannot do"
+ ],
+ "why_I_am_stopping": "each wrong hierarchy produces a deformation that looks plausible rather than obviously broken. The skinned run I have stretches the figure to 4.4 units and drops half of it below the ground, which is wrong, and I will not present any version of it as the idle pose",
+ "what_would_settle_it": "the runtime code that reads these records. GraphicsMesh or GraphicsSkeleton has a loader that assigns parents explicitly, and reading it is a bounded task of the same kind that finally cracked the animation when I stopped guessing bytes and read LoadANMData",
+ "artifacts": [
+  "docs/reverse-client/r1-bindpose-solved-20261113.json",
+  "docs/reverse-client/r1-anm-tracks-parsed-20261113.json",
+  ".tooling/skel5.json",
+  ".tooling/r1-skin.py"
+ ]
+}

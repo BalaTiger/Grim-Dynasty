@@ -1,0 +1,30 @@
+{
+ "schema": "grim-dynasty-r1-stage11-progress-v1",
+ "status": "two real host bugs found and fixed. LoadMesh now succeeds on the real player mesh. The bone read still faults, and I know why the host was unstable, which was not previously understood.",
+ "bug_one_argument_count": {
+  "what": "GraphicsEngine::LoadMesh takes (self, const std::string&). I called it with a one argument delegate, so the string pointer landed in the this register and rdx became -1",
+  "evidence": "the VEH reported code 0xc0000005 at rva 0x919f9 with info1 equal to 0xffffffffffffffff, and 0x919f9 is nine bytes into LoadMesh",
+  "fix": "call through the existing two argument delegate with (enginePtr, nameObj)"
+ },
+ "bug_two_heap_corruption": {
+  "what": "the FileSystem object was allocated as 0x1000 bytes. Engine::Initialize writes well past that, corrupting the heap. The symptom was code 0xc0000374 raised inside the system heap dll, at a fixed rva 0xd15d8095, at varying points in the run",
+  "why_it_looked_flaky": "a corrupted heap only faults on the next allocation, so the crash moved between runs: sometimes before AddSource, sometimes inside Initialize",
+  "fix": "allocate the FileSystem as 0x20000 bytes. After this change Engine::Initialize returns cleanly every time",
+  "note": "growing the Engine object to 0x40000 alone did not help, which is what pointed at the FileSystem rather than Engine"
+ },
+ "what_now_works": {
+  "engine_initialize": "returns, graphics engine pointer lands at a real address",
+  "loadmesh": "LoadMesh(\"Creatures\\\\PC\\\\Hero_00_Body.mif\") returns a non null pointer, so the name format with backslashes and the .mif extension is accepted",
+  "resolved_helpers": "GetNumBones at 0xb7860 and GetBone at 0xb7e50 resolve as expected"
+ },
+ "what_still_faults": {
+  "where": "reading the bone array, code 0xc0000005 at rva 0x19a50a with info1 minus one",
+  "reading": "the fault address is not inside GetNumBones, so the mesh pointer returned by LoadMesh is probably not a fully realised GraphicsMesh yet, or the bone array at this+0xe8 is populated later during a separate step",
+  "next_check": "print this+0x90 and this+0xe8 for the returned pointer before calling any accessor, and compare with the same fields for a mesh that the engine loaded through its normal path"
+ },
+ "honest_position": "stage two still has no correct animated pose and the hierarchy is not yet read from the runtime. This round removed two host level faults that had been silently corrupting every attempt, which is why earlier runs behaved inconsistently",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-final-correction-20261113.json",
+  ".tooling/r1-bootstrap-host-prepared/MeshHier.exe"
+ ]
+}

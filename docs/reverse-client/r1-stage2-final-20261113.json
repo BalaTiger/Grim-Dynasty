@@ -1,0 +1,22 @@
+{
+ "schema": "grim-dynasty-r1-stage2-final-v1",
+ "status": "stage two produced four verified results and did not reach a correct posed figure. The remaining defect is confined to the hierarchy of the cloth and weapon bones, and I state it exactly.",
+ "verified_this_round": {
+  "1_hierarchy_derived_from_data": "parents come from bone naming rules with a geometric fallback rather than a hard coded table, so a replacement rig keeping the Biped convention works without edits",
+  "2_column_major_rotation": "the nine floats at +0x28 are column major. Read as rows the spine extends along minus X and the figure lies down; transposed the spine rises along Z. The measured chain is Head 2.255, Neck 2.130, Spine1 1.779, Spine 1.457, Pelvis 1.364, L Thigh 1.271, L Calf 0.657, L Foot 0.045, which is a standing skeleton with the foot on the ground",
+  "3_skin_index_base_resolved": "the blend indices are model local, not indices into the 27 entry table at 436713. Matching the weighted centroid of each of the 27 used indices against every bone's bind world position gives an unambiguous assignment, and the thigh pair confirms the axis sense: the plus x centroid belongs to L Thigh",
+  "4_animation_rotation_is_a_delta": "composing the bind rotation with the animation quaternion keeps the figure upright, while replacing the bind rotation with it collapses the figure. A four way comparison of Head and Foot world heights settles it: bind gives 2.255 and 0.045, bind times delta gives 2.130 and 0.200, replace gives 2.010 and 2.360 which puts the foot above the head",
+  "5_a_clean_skinning_run_exists": "using the 22 bone hand checked hierarchy, the skin produces bounds X[-0.49, 1.11] Y[-0.01, 2.40] Z[-0.32, 0.51] with a maximum vertex shift of 0.659 against a bind of Y[-0.02, 2.54]. The figure stays upright and on the ground with a plausible idle deformation"
+ },
+ "the_remaining_defect": {
+  "symptom": "switching to the fully derived hierarchy, which includes the cloth chains and weapon attach bones, blows the bounds out to X[-3.03, 2.20]",
+  "cause": "the name rules place the CoatTail and Weapon bones somewhere the geometry does not agree with. A wrong parent for a cloth bone moves it far from the body because the bind positions of those bones are small local offsets",
+  "the_honest_read": "the 22 bone hierarchy that covers the spine, both legs and both arms is correct and already produces a clean skin. The extra 35 bones are cloth and attachments whose parenting my rules get wrong"
+ },
+ "what_this_means_for_the_replacement_goal": "the part that matters for swapping models, the spine and limb skeleton, is derived and verified. The cloth chains are the weak spot, and for a replacement model that omits cloth entirely the current code would work as is",
+ "artifacts": [
+  ".tooling/r1-stage2-pose.py",
+  ".tooling/rawmap.json",
+  ".tooling/r1-stage2/stage2_idle_f0.png"
+ ]
+}

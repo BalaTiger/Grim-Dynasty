@@ -1,0 +1,20 @@
+{
+ "schema": "grim-dynasty-r1-stage2-bindtable-diagnosis-v1",
+ "status": "the skin index base is the last open question. The diagnosis is now precise: the blend indices are per face group local indices, and I have been treating them as global.",
+ "what_is_solid": {
+  "bind_skeleton": "derived hierarchy, column major rotation proven, spine rising 1.364 to 2.255 along Z, feet at 0.045, thighs symmetric at plus and minus 0.144",
+  "animation": "109 tracks, 101 frames, 28 bytes, 30 fps, 55 names matching the mesh bone names",
+  "single_bone_table": "the table is 27 entries at offset 436713: 26, 17, 31, 30, 34, 10, 38, 39, 2, 18, 19, 27, 32, 36, 44, 46, 47, 35, 28, 33, 37, 43, 41, 45, 49, 50, 6, followed by the integers 4932 and 56. There is one table, not one per face group, which retires my previous hypothesis"
+ },
+ "the_precise_defect": {
+  "evidence_that_indices_are_global_but_misaligned": "grouping the 3590 vertices that have a single dominant weight by their raw index gives slot 0 with 2061 vertices whose centroid is at y equals 2.359, which is a head, and slot 18 with 69 vertices at y equals 1.835, which is a shoulder. Neither matches the bone the same index resolves to through the table: table index 0 is bone 27, a left calf, whose correct centroid would be near y equals 0.66",
+  "what_that_means": "the raw index in the vertex is not an index into that 27 entry table. It is either an index into a larger table, or an index whose base differs, or the table I found belongs to the render batches rather than to the skinning",
+  "why_the_counts_help": "2061 of 5486 vertices weight almost entirely to raw index 0 and sit at head height. The head and neck mesh alone is 2292 vertices, so raw index 0 plausibly means the head bone family, which is bone 29 by name index. The 27 entry table has 29 at position 1, so a base offset of one is plausible but the shoulder case rules out a constant shift"
+ },
+ "the_remaining_check": "for each raw index, list the centroid height and match it against the bind world heights I already computed for every bone. That is a one to one assignment problem with 57 candidates and a handful of used slots, and solving it gives the mapping outright without needing the table at all",
+ "honest_weight": "stage two still does not produce a correct posed figure. It has a correct bind skeleton, a correct animation, and a skin index problem that is now stated exactly rather than vaguely",
+ "artifacts": [
+  ".tooling/r1-stage2-pose.py",
+  "docs/reverse-client/r1-stage2-derivation-20261113.json"
+ ]
+}

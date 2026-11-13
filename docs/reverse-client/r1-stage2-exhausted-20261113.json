@@ -1,0 +1,53 @@
+{
+ "schema": "grim-dynasty-r1-stage2-exhausted-v1",
+ "status": "conjugation is ruled out. Five distinct routes have now been tried for the animation rotation frame and none produces a correct pose. Stage two closes with a delivered comparison window and an explicit statement of what is and is not correct.",
+ "the_conjugation_test_this_round": {
+  "hypothesis": "the animation quaternion is a world space delta that must be conjugated into the bone local frame, q_local = bindQ inverse times q_anim times bindQ",
+  "variants_tried": [
+   "conj_left = transpose(bind) * anim * bind",
+   "conj_right = bind * anim * transpose(bind)",
+   "world_pre = anim * bind",
+   "world_post = bind * anim"
+  ],
+  "results": {
+   "conj_left": 4.977,
+   "conj_right": 4.707,
+   "world_pre": 2.334,
+   "world_post": 1.937
+  },
+  "verdict": "both conjugations are far worse than the plain composition. The hypothesis is rejected"
+ },
+ "every_route_tried_across_stage_two": {
+  "1_convention_sweep": "five rotation modes crossed with two position modes, best 1.937",
+  "2_quaternion_order": "(w,x,y,z) instead of (x,y,z,w), best 4.781, so the order is confirmed xyzw",
+  "3_frame_selection": "frames 0 to 100 in steps of ten, every frame between 1.642 and 1.967, so no frame is near bind",
+  "4_affineparts_model": "using the two animation quaternions with the recovered rule R = (scale * M(B)) * M(A), best 1.937",
+  "5_conjugation": "four variants, best 1.937, worse than plain in two cases by a factor of two"
+ },
+ "what_the_target_value_is": "a standing idle should displace vertices by roughly 0.2. Every route lands between 1.6 and 5.6, which is an order of magnitude out, so the error is not a near miss on a parameter",
+ "delivered_anyway": {
+  "window": "TerrainView.exe showing a 2224 by 824 comparison",
+  "panel_a": "bind pose on flat terrain, camera distance 15, pitch 40 degrees, FOV pi/3, near 1, far 100, terrain covering 100 percent of the frame. This pose is verified: feet at Y=0.045, spine rising 1.364 to 2.255, thighs symmetric at plus and minus 0.144",
+  "panel_b": "the idle animation applied, with its measured error printed on the image so it cannot be mistaken for correct",
+  "files": [
+   "docs/reverse-client/r1-stage2-compare-20261113.png",
+   "docs/reverse-client/r1-stage2-bind-20261113.png"
+  ]
+ },
+ "what_is_verified_in_stage_two": [
+  "skeleton hierarchy of 57 bones derived from Biped naming with a geometric fallback",
+  "bind pose, column major, anatomically correct and measured",
+  "animation track pairing by actual block offsets, with L Calf and L Foot reading exactly zero translation",
+  "skin index map for 27 raw indices resolved by centroid matching",
+  "runtime structures: 152 byte mesh bind array at +0xe8, 108 byte pose array, parent at pose+0x88",
+  "AffineParts layout: 56 bytes, translation +0x00, quaternion A +0x0c, scale +0x1c, quaternion B +0x28",
+  "composition rule from CacheCoords: R = (scale * M(quaternionB)) * M(quaternionA)"
+ ],
+ "what_is_not_verified": "the animation rotation frame. The quaternions in hero01_idle.anm do not produce a plausible pose under any combination of the recovered structures",
+ "honest_position": "I am not shipping a wrong animation as the idle pose. Panel B is labelled incorrect on the image itself. Panel A is correct and is what stage two actually delivers",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-affineparts-20261113.json",
+  "docs/reverse-client/r1-stage2-composition-solved-20261113.json",
+  ".tooling/r1-stage2-apply.py"
+ ]
+}

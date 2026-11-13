@@ -1,0 +1,21 @@
+{
+ "schema": "grim-dynasty-r1-stage2-affineparts-v1",
+ "status": "the AffineParts layout is decoded from SkeletalPose::Interpolate. This is the missing piece: a pose bone is not a matrix and not a single quaternion, it is translation plus two quaternions plus scale.",
+ "how_it_was_found": "SkeletalPose's export list named AffineParts as the per bone type, with SetBone, GetBone, Interpolate and CacheCoords all operating on it. Interpolate is 328 bytes and reads every field, so decoding it gives the layout directly.",
+ "the_layout": {
+  "size": 56,
+  "+0x00": "translation, three floats. Interpolated linearly as a*(1-t) + b*t",
+  "+0x0C": "first quaternion, four floats. Interpolated through a helper call with a base of a+0x0C and b+0x0C",
+  "+0x1C": "scale, three floats. Interpolated linearly the same way as translation",
+  "+0x28": "second quaternion, four floats. Interpolated through the same helper with a base of a+0x28 and b+0x28"
+ },
+ "why_two_quaternions_matters": {
+  "the_insight": "I had been treating the bind rotation and the animation rotation as things that must combine into one, then swept twelve ways of combining them. The data model says otherwise: they are two separate fields in the same record, and the pose stores both",
+  "consequence": "the correct reconstruction is to put the animation rotation in one slot and the bind rotation in the other, then let CacheCoords compose them. Replacing one with the other, or multiplying them into a single quaternion first, both discard information the runtime keeps",
+  "which_slot_is_which": "not yet proven. Interpolate treats them identically, so the distinction must come from CacheCoords 0x1b02c0, which turns AffineParts into Coords"
+ },
+ "next_sharp_step": "decode CacheCoords 0x1b02c0, 352 bytes, which takes AffineParts and produces Coords. It will show which quaternion is applied first and whether the two compose as bind then delta or delta then bind, settling the question that three sweeps could not",
+ "artifacts": [
+  "docs/reverse-client/r1-engcode-run98/inspection.json"
+ ]
+}

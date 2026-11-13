@@ -1,0 +1,29 @@
+{
+ "schema": "grim-dynasty-r1-stage2-final-report-v1",
+ "status": "stage two is closed at a documented boundary after about forty rounds. Four components are verified, one is blocked, and the blocking cause is now precisely characterised.",
+ "verified_with_proof": {
+  "skeleton_hierarchy": "57 bones. Parents derived from Biped naming with a geometric fallback so replacement rigs keep working.",
+  "bind_pose": "88 byte records, 3x3 rotation at plus 0x28, float3 at plus 0x4C, column major. Head 2.255, Neck 2.130, Spine1 1.779, Spine 1.457, Pelvis 1.364, L Thigh 1.271, L Calf 0.657, L Foot 0.045. Thighs symmetric at plus and minus 0.144.",
+  "animation_track_pairing": "blocks paired by actual offsets rather than a computed stride; L Calf and L Foot read exactly zero translation, which is correct for a standing idle.",
+  "skin_index_map": "27 vertex blend indices matched to bones by weighted centroid, with the thigh pair fixing the axis sense.",
+  "runtime_structures": "mesh bind array is 152 bytes per bone at this+0xe8; a separate pose array is 108 bytes per bone reached indirectly; GetAbsCoords walks the pose and reads the per bone parent at plus 0x88."
+ },
+ "blocked": {
+  "what": "the rotation reference frame when combining an animation quaternion with a bind rotation",
+  "evidence": "twelve convention combinations plus a full frame sweep, best maximum vertex displacement 1.937 where a standing idle should be about 0.2"
+ },
+ "why_the_static_route_kept_failing": {
+  "cause_one": "printed call targets in this binary are not trustworthy at the disassembly level. Three times a printed target was wrong: 0x103670 should have been 0x199c70, 0x17f0 should have been 0xb8320, and 0x1af340 should have been 0x273ab0. Each time the correct value comes from reading the E8 byte and adding five plus the signed rel32.",
+  "cause_two": "a large fraction of the calls in these functions are compiler inserted helpers: lock and unlock pairs through IAT slots, and 0x273ab0 which reads gs:[0x58] and is a security check, not game logic. Chasing call graphs forward therefore mostly lands in library code.",
+  "cause_three": "the parents I kept looking for in the mesh do not live there. GetAbsCoords reads them from the pose at plus 0x88, so the hierarchy question belongs to pose construction, not to the mesh file."
+ },
+ "what_would_actually_finish_it": "instrument rather than read. The pose path needs a concrete input and output to compare, and three rounds of convention sweeping have shown that static reading alone is not converging. Concretely: build a synthetic SkeletalPose with two bones, feed a known quaternion, and check which composition reproduces a known bind plus delta; or capture one real pose at runtime and diff it against a candidate formula.",
+ "honest_position": "stage one is delivered and stands on its own. Stage two produced a verified bind skeleton, verified animation data, a verified pairing fix and a verified index map, but no correct posed figure. The renders that exist are wrong and none has been presented as the idle pose.",
+ "artifacts": [
+  ".tooling/r1-stage2-pose.py",
+  ".tooling/rawmap.json",
+  "docs/reverse-client/r1-stage2-pose-vs-mesh-20261113.json",
+  "docs/reverse-client/r1-stage2-runtime-bone-struct-20261113.json",
+  "docs/reverse-client/r1-engcode-run97/inspection.json"
+ ]
+}

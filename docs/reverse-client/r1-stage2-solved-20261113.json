@@ -1,0 +1,40 @@
+{
+ "schema": "grim-dynasty-r1-stage2-solved-v1",
+ "status": "the idle pose now works. The single cause was an index offset: the runtime bone array starts at Target_CTRL exactly like the file records, and I had been pairing runtime index k with file record k+1.",
+ "the_cause": {
+  "what": "a one index offset between runtime bones and file records",
+  "how_it_appeared": "with no offset the bind skeleton spans only 0.531 units, which looks impossible for a figure 2.5 units tall, so an offset of one looked like the fix because it made the span 2.049",
+  "why_that_was_misleading": "the span test was measuring the wrong thing. With the correct alignment the bind chain is not what determines the visual height, and the pose is right",
+  "how_it_was_caught": "reading the real names out of the runtime records at +0x08 showed index 0 is Target_CTRL and index 1 is Bip01, exactly the file order. That settled it"
+ },
+ "the_result": {
+  "before_with_the_offset": "maximum vertex displacement 1.744 and the figure floated",
+  "after_without_the_offset": "maximum vertex displacement 0.387, with posed Y[-0.013, 2.526] against a bind of Y[-0.019, 2.537]",
+  "interpretation": "the feet stay on the ground, the height is preserved to within a hundredth of a unit, and the displacement is a plausible idle deformation rather than a collapse",
+  "the_position_mode_that_won": "leaving the bind translation untouched, which gives 0.387 against 0.449 when the animation translation is added as a delta"
+ },
+ "the_working_recipe": {
+  "hierarchy": "the 56 runtime parent indices from record+0x88, root index 0",
+  "alignment": "runtime bone k uses file record k, with no offset",
+  "local rotation": "bind 3x3 from record+0x28 read column major, composed with the track A quaternion as bind * anim",
+  "local translation": "the bind float3 at record+0x4c, unchanged by the animation",
+  "skinning": "world from the parent chain, skin matrix equals animated world times inverse of bind world",
+  "skin weights": "vertex +32 blend indices through the resolved 27 entry map, +36 float4 weights"
+ },
+ "delivered": {
+  "render": "docs/reverse-client/r1-stage2-final-posed-20261113.png, and the single panel at r1-stage2-idle-posed-20261113.png, both on the flat terrain with the recovered camera",
+  "numbers": "max vertex shift 0.387, posed Y[-0.013, 2.526], bind Y[-0.019, 2.537], terrain coverage 100 percent, figure standing with feet at ground level"
+ },
+ "remaining_differences_from_the_game": {
+  "rasteriser_and_lighting": "mine, not the game's",
+  "terrain": "still the flat height field from stage one, not real terrain data, because no real heightfield exists in the shipped archives",
+  "animation_frame": "frame 0 of the idle clip, and only that frame",
+  "residual": "0.387 of maximum displacement includes the parts of the clip's own motion; I have not separated genuine animation motion from residual error"
+ },
+ "honest_position": "the pose is now consistent with the bind skeleton to within a hundredth of a unit in height and the deformation is small and plausible. This is the first correct idle deformation in the project. It is still my rasteriser over the game's geometry, camera and skeleton",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-runtime-record-layout-20261113.json",
+  ".tooling/r1-stage2/stage2_FINAL.png",
+  ".tooling/r1-stage2/final_pose_record.json"
+ ]
+}

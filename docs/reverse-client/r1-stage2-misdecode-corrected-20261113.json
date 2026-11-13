@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-stage2-misdecode-corrected-v1",
+ "status": "I found and corrected a real decoding error of my own. The pose sampler address I had been reading for several rounds was wrong. The corrected call chain now points at three concrete functions.",
+ "the_mistake": {
+  "what_I_reported": "for several rounds I said GetPose calls into 0x103670 and GetFramePose into 0x1036D0, and I decoded 0x103622 to 0x10378a as the shared sampler, concluding it was orthonormal basis construction",
+  "why_it_was_wrong": "I computed the call target by adding the rel32 to the wrong base. Recomputing from the raw instruction bytes at 0x975c1 gives E8 aa261000, and 0x975c1 plus 5 plus 0x26aa is 0x199c70, not 0x1036d0. Decoding 0x103670 and 0x1036d0 directly shows they land mid instruction, for example and byte ptr [r15],cl, which is how the error finally became visible",
+  "lesson_worth_recording": "decoding a window that starts at a guessed address produces plausible looking instructions. The only reliable way to find a call target is to read the E8 rel32 at the call site and add five and the displacement, which I did this round"
+ },
+ "the_corrected_chain": {
+  "GraphicsAnim::GetPose 0x975a0": "reads the frame rate from this+0xCC, multiplies by time, then calls 0x199c70",
+  "GraphicsAnim::GetFramePose 0x97600": "also calls 0x199c70, and separately tail jumps to a different place",
+  "0x199c70 to 0x199ca4, 52 bytes": "reads a global frame counter at [0x182887b8]+0x640, stores it into pose+0x48 and pose+0x4C, inspects the pose type at pose+0x40, and calls 0x199c10 then 0x19a5f0 with pose in rdx",
+  "0x19a5f0, 112 bytes, decoded this round": "checks the pose type at +0x40, and when it equals 1 it takes and releases a lock at +0x68 through two indirect calls. It then early returns if the type equals 2, and otherwise calls 0x180000f00 and then 0x1800015b0 with r8d zero and r9d minus one",
+  "the_promising_target": "0x1800015b0 receives the pose object and what looks like a frame selector of minus one, so it is the routine that turns a frame into per bone transforms"
+ },
+ "what_is_verified_unchanged": {
+  "hierarchy": "57 bones, parents from Biped naming",
+  "bind_pose": "column major, Head at 2.255 and L Foot at 0.045",
+  "track_pairing": "consecutive blocks paired by actual offsets, L Calf and L Foot reading exactly zero translation",
+  "skin_index_map": "27 raw indices matched to bones by centroid"
+ },
+ "what_remains": "the rotation reference frame. Three sweeps of plausible conventions all failed, and this round explains part of why: I had been reading the wrong sampler. The corrected target 0x1800015b0 is where the answer lives",
+ "artifacts": [
+  "docs/reverse-client/r1-engcode-run91/inspection.json",
+  "r1-engcode-run92/inspection.json",
+  "r1-engcode-run93/inspection.json"
+ ]
+}

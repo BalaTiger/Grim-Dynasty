@@ -1,0 +1,55 @@
+{
+ "schema": "grim-dynasty-r1-stage2-oracle-works-v1",
+ "status": "the in-process oracle works. I can now construct a SkeletalPose, set a bone from AffineParts I control, and read back the Coords the game computes. This is the first runtime ground truth in the project.",
+ "what_was_built": {
+  "host": "PoseOracle.exe, a new --stage10 path in BootstrapHost.cs. It loads Engine.dll in our own process, resolves the SkeletalPose exports, and calls them",
+  "no_device_needed": "SkeletalPose construction, SetBone, GetBone and CacheCoords are pure math. No archive, no graphics device, no game process",
+  "functions_called": {
+   "??0SkeletalPose@GAME@@QEAA@XZ": "0x1afc20, constructor",
+   "?SetBone@SkeletalPose@GAME@@QEAAXAEBVName@2@AEBUAffineParts@12@@Z": "0x1aff20",
+   "?GetBone@SkeletalPose@GAME@@QEBAAEBUAffineParts@12@AEBVName@2@@Z": "0x1afee0",
+   "?CacheCoords@SkeletalPose@GAME@@AEBAXAEAUAffineParts@12@@Z": "0x1b02c0",
+   "?GetBoneCoords@SkeletalPose@GAME@@QEBAAEBVCoords@2@AEBVName@2@@Z": "0x1afea0"
+  },
+  "coords_are_lazy": "GetBoneCoords alone returns a zero or NaN block. CacheCoords must be called first to fill the cache, which confirms the reading of CacheCoords as the composer"
+ },
+ "ground_truth_obtained": {
+  "input": "translation (1.5, 2.5, 3.5), quaternionA written as (0, 0, 0.7071, 0.7071), scale (1,1,1), quaternionB written as (0.7071, 0, 0, 0.7071)",
+  "GetBone_readback": "1.5 2.5 3.5 | 0 0 0.7071 0.7071 | 1 1 1 | 0.7071 0 0 0.7071",
+  "conclusion_on_layout": "AffineParts is confirmed as translation at +0x00, quaternionA at +0x0C, scale at +0x1C, quaternionB at +0x28, and SetBone/GetBone round trip exactly",
+  "Coords_produced_by_the_game": {
+   "rotation_9_floats_at_0x38": [
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "translation_at_0x5c": [
+    1.5,
+    2.5,
+    3.5
+   ],
+   "reading": "a cyclic permutation matrix, and the translation passes through unchanged"
+  }
+ },
+ "what_the_fit_found": {
+  "method": "generate every combination of quaternion component order, transpose, and multiplication order, and compare against the observed 9 floats",
+  "exact_matches": [
+   "xyzw with both matrices transposed, order B*A",
+   "wxyz with matrices as produced, order A*B",
+   "wxyz with A transposed, order A*B"
+  ],
+  "why_it_is_still_ambiguous": "one probe is not enough to separate components order from transposition and order. Three distinct conventions reproduce the same single observation",
+  "what_would_disambiguate": "run the oracle with a second and third input where A and B differ in a way that breaks the symmetry, for example A a pure X rotation and B identity, then A identity and B a pure X rotation. Two probes with independent values pin the convention uniquely"
+ },
+ "honest_position": "this round produced the first runtime ground truth and it is reusable. It did not yet resolve the convention, because one probe cannot. Applying the wxyz reading to the real animation made things worse (4.99 and 5.09), which is consistent with the convention still being wrong rather than with wxyz being right",
+ "artifacts": [
+  "docs/reverse-client/r1-engcode-run99/inspection.json",
+  ".tooling/r1-convention-tests.py"
+ ]
+}

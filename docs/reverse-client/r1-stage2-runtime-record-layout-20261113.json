@@ -1,0 +1,35 @@
+{
+ "schema": "grim-dynasty-r1-stage2-runtime-record-layout-v1",
+ "status": "the runtime bone record layout is decoded, and it corrects two earlier assumptions. The real names are read from the game, and the alignment I had been using was wrong.",
+ "the_layout_of_a_runtime_bone_record": {
+  "stride": "0x98, 152 bytes, at mesh+0xe8",
+  "+0x00": "a 32 bit hash of the bone name, 0x554a2a74 for Target_CTRL. Not a name, not a pointer",
+  "+0x04": "zero",
+  "+0x08": "the bone name as a NUL terminated string, zero padded. This is where the name actually lives",
+  "+0x18": "length, 11 for Target_CTRL",
+  "+0x20": "15, the std::string capacity field, not a child count",
+  "+0x24": "0",
+  "+0x28": "the 3x3 bind rotation as nine floats, visible in the dump as 3f800000 and the 80000000 sign bits",
+  "+0x88": "the parent index as a signed int, minus one for a root"
+ },
+ "the_two_corrections": {
+  "one_the_name_is_at_plus_0x08": "I had been reading names at offset zero in the runtime record, which gave garbage, and I had fallback to reading them from the file records instead, which was wrong for a different reason",
+  "two_there_is_no_skip": "the runtime array starts with Target_CTRL at index 0, matching the file record at index 0. My earlier conclusion that the runtime array omits Target_CTRL and that runtime bone k equals file record k+1 was wrong. It came from a span measurement that happened to look better with an offset, which was a coincidence",
+  "consequence": "the parent table itself was right all along, since it describes index relationships and the indices are consistent, but pairing those indices with names needed the offset of one and so every name in my chain was shifted by one"
+ },
+ "what_the_names_prove": {
+  "read_from_the_game": "Target_CTRL, Bip01, Bip01 Pelvis, in that order",
+  "significance": "this is the same order as the file records, which confirms index 0 is Target_CTRL in both"
+ },
+ "what_still_faults": {
+  "where": "inside my own string reader, when the name loop runs after the pose has been populated",
+  "evidence": "the fault reports the value 0x554a2a74, which is the hash stored at record zero's plus 0x00, so the pointer being followed is a record field rather than a name pointer",
+  "reading": "the mesh bone base read back after the SetBone loop is stale or the object was disturbed, most plausibly because the pose buffer of 0x4000 is too small for 56 bones after they rehash, which is the same class of bug as the FileSystem one fixed earlier"
+ },
+ "the_fix_to_try": "read every name into a managed array BEFORE building the pose, and size the pose buffer far larger, 0x40000 rather than 0x4000",
+ "honest_position": "stage two still has no correct idle pose. This round produced the real runtime record layout and corrected a wrong alignment, which matters because the shifted names would have made any further composition test meaningless",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-real-hierarchy-20261113.json",
+  ".tooling/r1-bootstrap-host-prepared/AbsCoords.exe"
+ ]
+}

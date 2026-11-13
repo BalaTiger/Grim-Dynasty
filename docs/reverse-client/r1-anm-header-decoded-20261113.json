@@ -1,0 +1,33 @@
+{
+ "schema": "grim-dynasty-r1-anm-header-decoded-v1",
+ "status": "the .anm header is decoded from the loader itself, not from byte guessing. The per bone track layout is still open.",
+ "how_the_header_was_read": "from GraphicsAnim::LoadANMData 0x96180, which does: rbx = data+4; rsi = (int)[data] stored as the bone count; then eax=[rbx] stored to this+0xC8; eax=[rbx+4] stored to this+0xCC; then it allocates a 0x40 byte object per bone into the array at this+0xB0",
+ "header_layout": {
+  "0": "ANM magic, then one version byte equal to 2",
+  "4": "bone count = 56",
+  "8": "frame count = 101, stored to this+0xC8",
+  "12": "frame rate = 30, stored to this+0xCC",
+  "16": "length of the first bone name = 11",
+  "20": "the first bone name, Target_CTRL, NUL terminated",
+  "32": "start of the track payload"
+ },
+ "corrected_numbers": "I had previously misread the header as 101 bones and 30 frames. Reading the loader shows the order is bones 56, frames 101, rate 30. The animation is therefore 3.37 seconds at 30 fps, which is a plausible idle loop, whereas 30 frames at 101 fps was not.",
+ "bone_count_is_56_not_30_or_46": "this also corrects my earlier guess of 30 bones from the field at offset 12, and explains why the mesh bone list looked like more than 46 entries once the coat tail bones were counted",
+ "what_remains_open": {
+  "track_layout": "payload is 317674 bytes for 56 bones and 101 frames, which is 56.17 bytes per bone frame. Solving bones*(header + frames*stride) = payload yields no integer solution: a 56 byte frame stride leaves 938 bytes total, about 16.75 per bone, which is not integral. So the payload is not a uniform array of fixed size bone blocks",
+  "the_loader_is_partly_text": "LoadANMData contains a lot of string comparison work and references short literals, so the .anm also carries named sections for create and remove entity records and callback points, which the class exposes through GetNumCreateEntity, GetNumRemoveEntity and GetNumCallbackPoints. Those sections are why the payload does not divide cleanly by bones and frames",
+  "next_fix": "read the remaining windows of LoadANMData 0x96180 to 0x971e3, especially the part after the per bone allocation, which is where the frame arrays get filled"
+ },
+ "what_is_solid": {
+  "skeleton": "46 named bones recovered from the mesh, records form parent index, flag, 64 byte transform, name",
+  "cross_check": "the vertex blend indices resolve to 29, 26, 17, 31, 30 which are Head, Neck, Spine1, R Clavicle, L Clavicle in that list",
+  "animation_file": "Creatures/pc/anm/hero01_idle.anm, 317706 bytes, the generic unarmed idle",
+  "header": "bones 56, frames 101, fps 30"
+ },
+ "honest_position": "stage two is not complete. The skeleton and the animation header are recovered, but the frame data layout is not, so I cannot yet pose the figure. I will not present a bind pose as if it were the idle animation.",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-skeleton-20261113.json",
+  "docs/reverse-client/r1-engcode-run80/inspection.json",
+  ".tooling/anims/hero01_idle.anm"
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "schema": "grim-dynasty-r1-stage11-loadmesh-not-mesh-v1",
+ "status": "the host is now stable and reaches LoadMesh, but the pointer it returns is not a GraphicsMesh. The field dump proves that rather than suggesting it.",
+ "the_proof": {
+  "returned_pointer": "0x11fd738",
+  "read_mesh_plus_0xe8": "points at 0x12c14d0, whose first bytes are 6c676e65 00687369, which is the ASCII text english",
+  "read_mesh_plus_0x90": "18870672, which cannot be a bone count",
+  "first_dwords_of_the_object": "de49f035 00000000 00000000 00000000 04794e28 ...",
+  "conclusion": "the object holds a localisation or settings style string, not a bone array. Whatever LoadMesh resolved, it is not the player mesh"
+ },
+ "what_that_implies": {
+  "either_the_name_is_wrong": "Creatures\\PC\\Hero_00_Body.mif was accepted without error but resolved to something unrelated, so GraphicsEngine::LoadMesh probably expects a different resource naming scheme than a file path",
+  "or_the_signature_is_wrong": "the mangled name shows LoadMesh(GraphicsEngine*, const std::string&) returning const GraphicsMesh*, and the call now has the right arity, so a wrong name is the likelier explanation",
+  "or_a_second_step_is_needed": "the engine may return a resource handle that must be resolved again before the mesh fields are valid"
+ },
+ "host_bugs_fixed_this_round": [
+  "GraphicsEngine::LoadMesh called with one argument instead of two, which put the string where this belongs",
+  "FileSystem allocated 0x1000 when Initialize writes far beyond it, corrupting the heap",
+  "MakeString allocated a flat 0x20 while writing the whole path, overrunning for long paths"
+ ],
+ "why_this_matters_beyond_this_step": "these three faults mean earlier host runs were operating on a quietly corrupted heap, so some past failures in this session may have been artefacts of the corruption rather than real findings",
+ "the_practical_alternative_that_avoids_LoadMesh_entirely": {
+  "idea": "GraphicsMesh::Initialize takes (self, InitResult, const std::string&, const void* data). I already have the raw .msh bytes extracted from the archive, so I can construct a GraphicsMesh object and hand it the buffer, bypassing name resolution completely",
+  "why_it_is_better": "it needs no resource naming, no cache lookup, and no second resolution step. The constructor is ??0GraphicsMesh(BaseResourceManager*, const std::string&) at 0xb1520, and Initialize is at 0xb3d70",
+  "risk": "it needs a BaseResourceManager, which I can read from the engine object rather than construct"
+ },
+ "honest_position": "stage two still has no correct animated pose and the true hierarchy is still unread. The host is now stable enough that further attempts will not be measuring corruption artefacts, which is the real gain from this round",
+ "artifacts": [
+  "docs/reverse-client/r1-stage11-progress-20261113.json",
+  ".tooling/r1-bootstrap-host-prepared/MeshHier.exe"
+ ]
+}

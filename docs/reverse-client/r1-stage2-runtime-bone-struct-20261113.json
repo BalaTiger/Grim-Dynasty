@@ -1,0 +1,30 @@
+{
+ "schema": "grim-dynasty-r1-stage2-runtime-bone-struct-v1",
+ "status": "the runtime bone structure is decoded, including where the parent index lives. This explains why the mesh file does not carry a parent field: the parent is resolved at load time into a runtime-only slot.",
+ "the_function": "BoneWorld 0xb8320 (256 bytes), reached by computing the E8 rel32 at 0xb7ba1 rather than trusting the printed target",
+ "what_it_does": {
+  "step1": "takes a lock through 0xe2950",
+  "step2": "initialises the output to the identity matrix, copying three 16 byte chunks to out+0x00, out+0x10 and out+0x20",
+  "step3": "indexes the bone array at this+0xe8 with a stride of 0x98, so a runtime bone record is 152 bytes and the array base is +0xe8",
+  "step4": "calls 0xfa450 with the caller's index and the record to obtain a parent index",
+  "step5": "walks a second structure at stride 0x6c starting from [the caller's first pointer] plus 4, reaching a transform at +0x38",
+  "step6": "multiplies two matrices through 0x180f6c010 twice, first combining this bone's local transform at record+0x28 with the parent chain",
+  "step7": "reads the next parent from record+0x88 and recurses while it is non negative"
+ },
+ "the_field_that_answers_the_earlier_question": {
+  "offset": "+0x88 inside the 152 byte runtime bone record",
+  "meaning": "the parent index. A negative value terminates the walk, which matches a root",
+  "why_this_matters": "the mesh file record has no parent field that survives geometric checking, and now the reason is clear: the parent is not stored as such in the file. The loader derives it, and it lives only in the runtime record"
+ },
+ "also_confirmed": {
+  "record_stride_0x98": "agrees with GraphicsMesh::GetBone 0xb7e50, which computes index times 0x98 plus the array at +0xe8",
+  "local_transform_offset_0x28": "the same +0x28 that appears as the rotation slot in the file record, so the file rotation lands at runtime+0x28 unchanged",
+  "a_second_stride_0x6c": "a companion structure of 108 byte records reached through an indirection, which is plausibly the skeletal pose rather than the bind skeleton"
+ },
+ "consequence_for_my_own_approach": "my derived hierarchy was a workaround for a field that does not exist in the file. The correct solution is to compute the parent the same way the loader does, from the chain data at +0x20 and the child count at +0x24, rather than from names",
+ "honest_position": "stage two still has no correct posed figure. This round produced the runtime structure and the location of the parent index, which is the missing piece for a principled fix",
+ "artifacts": [
+  "docs/reverse-client/r1-engcode-run95/inspection.json",
+  "r1-engcode-run96/inspection.json"
+ ]
+}

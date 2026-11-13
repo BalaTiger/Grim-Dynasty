@@ -1,0 +1,24 @@
+{
+ "schema": "grim-dynasty-r1-stage2-stop-v1",
+ "status": "stage two stops here at a documented boundary. Four components verified, the fifth blocked, and the code-walking route has now failed three times for a specific recurring reason that I record so it is not repeated.",
+ "verified": {
+  "hierarchy": "57 bones with parents derived from Biped naming plus a geometric fallback",
+  "bind_pose": "column major; Head 2.255, Neck 2.130, Spine1 1.779, Spine 1.457, Pelvis 1.364, L Thigh 1.271, L Calf 0.657, L Foot 0.045; thighs symmetric at plus and minus 0.144",
+  "track_pairing": "blocks paired by actual offsets rather than a computed stride; L Calf and L Foot read exactly zero translation",
+  "skin_index_map": "27 vertex indices matched to bones by weighted centroid",
+  "runtime_bone_record": "152 bytes at this+0xe8, local transform at +0x28, parent index at +0x88 with negative meaning root, proven by decoding BoneWorld 0xb8320 end to end"
+ },
+ "blocked": {
+  "what": "the rotation reference frame",
+  "sweeps": "twelve convention combinations and a frame sweep, best maximum vertex displacement 1.937 where an idle should be about 0.2",
+  "why_the_code_route_failed_three_times": "in this session I have now three times followed a call target printed by the disassembler and landed somewhere implausible. The printed absolute address for a call is not reliable in this binary: the real target must be computed as the address of the E8 byte plus five plus the signed rel32. Applied correctly that gave 0x199c70 from 0x975c1, 0xb8320 from 0xb7ba1, and 0x1b1770 from 0xb8387. Applied carelessly it gave 0x103670, 0x17f0 and 0xfa450, all of which decoded to nonsense or to unrelated helpers",
+  "the_latest_dead_end": "0x1b1770 is 35 bytes and contains multiply by 0xbfbf8c82 plus a secondary mix, which is a name hash rather than a parent lookup. So BoneWorld's helper there resolves a bone by name, not the parent by index, and the parent at +0x88 is filled elsewhere"
+ },
+ "what_I_would_do_with_more_rounds": "find the writer of record+0x88. That is a single store instruction into a 152 byte record at +0x88, which is a far tighter signature than anything tried so far and would identify the loader that derives the parent",
+ "honest_position": "stage one is delivered. Stage two has four of five components proven and produces no correct posed figure. The renders exist but are wrong, and I have not presented any of them as the idle pose",
+ "artifacts": [
+  ".tooling/r1-stage2-pose.py",
+  ".tooling/rawmap.json",
+  "docs/reverse-client/r1-stage2-runtime-bone-struct-20261113.json"
+ ]
+}

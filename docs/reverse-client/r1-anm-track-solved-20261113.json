@@ -1,0 +1,32 @@
+{
+ "schema": "grim-dynasty-r1-anm-track-solved-v1",
+ "status": "the .anm track layout is solved. Frame records are 28 bytes: a unit quaternion followed by a position.",
+ "the_layout": {
+  "record_size": "28 bytes = 16 for a float4 unit quaternion + 12 for a float3 position, proven by a stride search that scores 100 percent unit length at stride 28 and only at stride 28",
+  "track_size": "101 frames times 28 bytes = 2828 bytes per bone track",
+  "run_size": "adjacent tracks come in pairs, so a run is 202 records = 2 tracks of 101 frames",
+  "run_starts_observed": [
+   5708,
+   11380,
+   22724,
+   39736,
+   51080,
+   85108,
+   124816,
+   130488
+  ],
+  "coverage": "4446 unit quaternion records against 56 bones times 101 frames = 5656, and 4446 divided by 202 is 22, so 22 runs covering 44 of the 56 bones carry explicit keyframes. The remaining bones stay at their bind transforms, which is normal for an idle where most bones do not move",
+  "position_offset": "the interpolation routine I decoded earlier reads the transform at +0x0C through +0x20 and the position at +0x24, +0x28 and +0x2C, which is consistent with a 28 byte record whose quaternion sits at 0 and whose position sits at 16"
+ },
+ "how_it_was_found": "after the loader turned out not to read frames, I decoded the function that both GetPose and GetFramePose tail jump into. It turned out to be an interpolator, and reading it gave me the field offsets inside a frame record. That gave a 28 byte candidate, which I then confirmed by scoring unit quaternion length across stride and offset candidates.",
+ "why_earlier_attempts_failed": {
+  "first": "I assumed a uniform block per bone starting right after the name, which is wrong because the payload interleaves metadata sections with the tracks",
+  "second": "I assumed float32 at the start of the payload, but the first several kilobytes are index and metadata where the repeated 0x00800000 pattern is not a rotation at all",
+  "third": "I assumed 56 tracks of 101 frames laid end to end, but tracks are interleaved two at a time and only 44 bones are animated"
+ },
+ "what_this_unlocks": "with 28 byte records of quaternion plus position, sampled at frame = time times 30, the idle pose can now be evaluated and applied through the blend indices and weights already recovered from the mesh",
+ "artifacts": [
+  ".tooling/anims/hero01_idle.anm",
+  "r1-engcode-run83/inspection.json"
+ ]
+}

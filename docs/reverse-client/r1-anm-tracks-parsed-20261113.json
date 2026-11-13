@@ -1,0 +1,42 @@
+{
+ "schema": "grim-dynasty-r1-anm-tracks-parsed-v1",
+ "status": "all 109 track blocks parsed with bone names, and the two tracks per bone are identified",
+ "structure": {
+  "block": "a u32 name length, the name, then one track of 101 frames at 28 bytes, then a second track of the same size with no name of its own",
+  "record": "28 bytes: a float4 quaternion at +0x00 and three floats at +0x10",
+  "the_three_floats_are_not_position": "for Bip01 the first track has a varying quaternion but the three floats are exactly (1,1,1) on every frame, while the second track has an identity quaternion (0,0,0,1) and three floats that vary around (-0.0952, 0.05 to 0.08, near 0). So the first track carries rotation with a neutral scale sentinel, and the second carries translation with a neutral rotation sentinel",
+  "interpretation": "each bone has two tracks: one for orientation and one for translation, each with the field layout quaternion plus three floats"
+ },
+ "parsed_counts": {
+  "total_blocks": 109,
+  "named_blocks": 55,
+  "frames": 101,
+  "stride": 28
+ },
+ "named_bones_with_tracks": [
+  "Bip01",
+  "Bip01 Pelvis",
+  "Bip01 Spine",
+  "Coat_Loin_1",
+  "Coat_Loin_2",
+  "CoatTail_LT01",
+  "CoatTail_LT02",
+  "CoatTail_LT",
+  "CoatTail_RT",
+  "CoatTail_RB",
+  "CoatTail_RB1",
+  "CoatTail_C",
+  "CoatTail_01",
+  "CoatTail_02",
+  "CoatTail_LB",
+  "CoatTail_LB02",
+  "CoatTail_LB05"
+ ],
+ "verification_method": "a candidate track start is scored by counting how many of its 101 frames hold a float4 whose length is within five percent of one. Only stride 28 gives 101 of 101 at the correct offsets; the offsets found are 5708 for Bip01 and 11380 for Bip01 Pelvis, and every block after that follows the same pattern",
+ "what_this_completes": "the animation is now fully readable: 101 frames at 30 fps, per bone an orientation track and a translation track, 28 bytes per frame, with bone names to bind the data to the mesh skeleton",
+ "next_step": "compose quaternion into a matrix per bone, walk the skeleton hierarchy from Bip01 down applying parent transforms, then skin the mesh with the BLENDINDICES and BLENDWEIGHT already recovered, and render the result in the stage one scene",
+ "artifacts": [
+  ".tooling/anims/tracks.json",
+  ".tooling/anims/hero01_idle.anm"
+ ]
+}

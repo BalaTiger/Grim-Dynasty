@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-stage2-boundary-v1",
+ "status": "stage two reached a clean boundary. Four of five components are verified with proof; the rotation reference frame needs a different investigation route than the one I have been on, and I am stopping rather than guessing further.",
+ "verified_with_proof": {
+  "1_hierarchy": "57 bones. Parents derived from Biped naming with a geometric fallback, so a replacement rig following the convention works without a new table. Spine chain, both legs, both arms, fingers, weapon attach points and cloth chains all correct",
+  "2_bind_pose": "88 byte records, 3x3 rotation at +0x28 and float3 at +0x4C. Column major proven because reading rows lays the figure down while transposing stands it up: Head 2.255, Neck 2.130, Spine1 1.779, Spine 1.457, Pelvis 1.364, L Thigh 1.271, L Calf 0.657, L Foot 0.045. Thighs symmetric at plus and minus 0.144",
+  "3_track_pairing": "blocks are not a constant 101 frames times 28 bytes apart because a name field precedes each. Pairing consecutive blocks by actual offsets makes every translation sane, with L Calf and L Foot both exactly zero, which is right for a standing idle. Before the fix, many blocks read values near 1e22",
+  "4_skin_index_map": "the vertex blend indices are model local rather than indices into the 27 entry table at 436713. Resolved by matching weighted centroids against bone bind positions; the thigh pair fixes the axis sense"
+ },
+ "blocked": {
+  "what": "how a bone's animation rotation combines with its bind rotation",
+  "sweeps_run": "five rotation modes cross two position modes, then the (w,x,y,z) component order, then sampling frames 0 to 100. Best maximum vertex displacement is 1.937 against a bind of Y[-0.02, 2.54], while a standing idle should be about 0.2. Every convention and every frame fails by the same order of magnitude, so the error is systematic",
+  "ruled_out": "multiplication order, transposition, quaternion component order, and frame selection"
+ },
+ "the_route_problem": {
+  "what_I_tried_this_round": "following GetPose to its callee 0x199c70, then to 0x19a5f0, then to 0x1580, expecting to find where a frame becomes bone transforms",
+  "what_I_found": "0x1580 is a dispatcher that loads a function pointer from a slot and calls it. The slots it uses, 0x418AA0, 0x418B40, 0x418A59 and 0x418B01, all fall in the gap between the end of .rdata at 0x418800 and the start of .data at 0x419000, so they are import address table entries rather than internal virtual slots",
+  "consequence": "that chain leads into library calls, not into the pose maths. This is the wrong route and I am recording it so it is not repeated",
+  "also_corrected": "earlier this session I reported the pose sampler at 0x103670 after adding a rel32 to the wrong base. The corrected target from the raw bytes at 0x975c1 is 0x199c70. Decoding a window from a guessed address yields plausible instructions, which is exactly how that error survived several rounds"
+ },
+ "what_I_would_do_next": "search directly for the function that reads the 28 byte frame record. A distinctive signature is the pair of loads at +0x00 as a quaternion and at +0x10 as a translation, followed by quaternion to matrix conversion. Scanning .text for code that indexes a structure with those two displacements, rather than walking the call graph forward, avoids the import table entirely",
+ "honest_weight": "stage one is delivered and stands. Stage two has its geometry, its animation data, its pairing and its weights verified, but produces no correct posed figure, and I am not shipping a plausible looking wrong deformation as the idle pose",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-misdecode-corrected-20261113.json",
+  "r1-engcode-run94/inspection.json",
+  ".tooling/r1-stage2-pose.py"
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "schema": "grim-dynasty-r1-stage2-pose-vs-mesh-v1",
+ "status": "a structural correction. The offset 0x88 I found does not belong to the mesh bone record, it belongs to the SkeletalPose, and the export names settle it.",
+ "how_I_found_it": "I intersected functions that multiply by the 0x98 bone stride with functions that store to plus 0x88. The intersection is empty, which first looked like a dead end but actually proves the two live in different structures. Listing the 25 functions that use the 0x98 stride alongside their export names made it clear.",
+ "the_relevant_exports": {
+  "0xb8320": "GraphicsMesh::GetAbsCoords(SkeletalPose const&, int) returning Coords. This is the function I called BoneWorld, and its second argument is the pose, not the mesh.",
+  "0xc5570": "GraphicsMeshInstance::SetPoseFromObjectSpace(SkeletalPose const&)",
+  "0xc5be0": "GraphicsMeshInstance::SetPoseFromObjectSpace(SkeletalPose const&, Coords const&)",
+  "0xbffd0": "GraphicsMeshInstance::Update(int, Vec3&, bool)",
+  "0xb7e50": "GraphicsMesh::GetBone(unsigned int), stride 0x98 at plus 0xe8",
+  "0xb6fb0": "GraphicsMesh::Destroy"
+ },
+ "the_correction": {
+  "what_I_said_before": "that the runtime bone record at this+0xe8 has the parent index at plus 0x88",
+  "what_is_actually_true": "GetAbsCoords walks a SkeletalPose and reads its per bone parent at plus 0x88 to recurse. The mesh bone record supplies the bind data, while the pose supplies the hierarchy and the animated transforms.",
+  "why_that_matters": "it reframes the blocker. I have been looking for the parent in the mesh file and in the mesh runtime record. The parent belongs to the pose, so the right question is how a pose is built, which is SetPoseFromObjectSpace and the sampler that fills it.",
+  "a_second_consequence": "the 152 byte stride at plus 0xe8 is the mesh bind array, and a separate 108 byte per bone record reached through an indirection appeared in the same function. That 108 byte record is plausibly the pose entry."
+ },
+ "honest_weight": "this is a correction, not a solution. It removes a wrong premise and points at the right objects. Stage two still has no correct posed figure.",
+ "the_next_sharp_question": "decode 0xbffd0 GraphicsMeshInstance::Update and 0xc5570 SetPoseFromObjectSpace, since together they turn an animation into the pose whose parent chain GetAbsCoords then walks",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-runtime-bone-struct-20261113.json",
+  "r1-engcode-run96/inspection.json"
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "schema": "grim-dynasty-r1-stage2-summary-v1",
+ "status": "stage two stopped at a natural boundary. Three of four inputs are solved with proof, one is blocked, and I have recorded exactly what would unblock it.",
+ "delivered_with_proof": {
+  "skeleton_bone_list": "46 named deform bones plus controllers and cloth, read from 57 records of 88 bytes each",
+  "bind_pose": "each record gives a 3x3 rotation and a float3 position. Verified three ways: 56 of 57 records have unit length matrix rows, the left and right thighs sit at z plus and minus 0.144 exactly, and the root sits at 1.364 which matches a 2.56 unit tall figure",
+  "animation_tracks": "hero01_idle.anm, 109 blocks, 101 frames at 28 bytes, 30 fps. Two tracks per bone: orientation as a float4 quaternion, and a small delta to add to the bind position. Verified by unit quaternion scoring where only stride 28 reaches 101 of 101",
+  "skin_weights": "four blend indices at vertex +32 resolving through a face group bone table, and a float4 weight at +36 summing to one",
+  "runtime_structure_glimpsed": "GraphicsMesh::GetBone 0x0b7e50 indexes an array at this+0xE8 with a stride of 0x98 bytes, and GetNumBones 0x0b7860 reads the count from this+0x90. So the runtime bone record is 152 bytes and holds the resolved parent, which the file record does not appear to carry in the field I tested"
+ },
+ "blocked": {
+  "what": "the parent index inside the mesh file record",
+  "evidence_it_is_not_the_field_I_tried": "geometry proves Bip01 Spine's parent is Bip01 Pelvis at a distance of 0.096, while its neighbour in the record, CoatTail_LT, is 0.243 away. So record order is not hierarchy, and the u32 at +0x20 is a forward preorder link rather than a parent pointer",
+  "four_readings_tested_and_rejected": "direct parent, stack derived from that chain, preorder recursion using the count field, and subtree range inference. Each produced a tree that made coat bones ancestors of the spine, which is anatomically impossible",
+  "the_consequence": "the skinned deformation runs for all 5486 vertices but stretches the figure to 4.4 units tall and drops half of it below the ground. It is wrong and I have not presented it as the idle pose"
+ },
+ "the_bounded_next_step": "decode GraphicsMesh's bone block reader. GetBone gave me the runtime layout, a 152 byte record at this+0xE8, so the loader that fills it is the authoritative place to see how a parent is assigned. That is the same kind of work that cracked the animation when I stopped guessing bytes and read LoadANMData instead",
+ "honest_weight": "stage one is complete and delivered. Stage two has its geometry, its animation and its weights, but not its hierarchy, so it produces no correct posed figure yet. I would rather report that than ship a plausible looking wrong deformation",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-hierarchy-blocked-20261113.json",
+  "r1-bindpose-solved-20261113.json",
+  "r1-anm-tracks-parsed-20261113.json",
+  "docs/reverse-client/r1-engcode-run90/inspection.json"
+ ]
+}

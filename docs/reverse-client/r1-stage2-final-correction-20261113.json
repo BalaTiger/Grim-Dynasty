@@ -1,0 +1,31 @@
+{
+ "schema": "grim-dynasty-r1-stage2-final-correction-v1",
+ "status": "a correction that closes the loop on why every hierarchy guess failed: SkeletalPose has no hierarchy at all. The parent lives in the mesh bone record, and it is runtime-only.",
+ "the_finding": {
+  "SkeletalPose_has_no_parent_api": "its full export list is constructors, Reset, Add, Blend, GetBoneCoords, GetBone, SetBone, SetBoneCoords, RemoveBoneTranslation, ContainsBone, IsEmpty, Interpolate, CacheCoords, WriteData, ReadData, the replication pair and a static identity. There is nothing about parents, children, root or hierarchy",
+  "consequence": "a SkeletalPose is a flat table of per bone local transforms keyed by name. It cannot answer a world space question on its own",
+  "where_hierarchy_lives": "GraphicsMesh::GetAbsCoords 0xb8320 walks the mesh bone array at this+0xe8, records of 152 bytes, reading the parent at record+0x88 and recursing while it is non negative. That is the only place a chain is formed",
+  "correcting_my_previous_reading": "last round I attributed +0x88 to the pose. The pose entry is 108 bytes, so +0x88 cannot be inside it. The 152 byte mesh record is what owns +0x88, and this also explains why the file has no parent field: the loader derives it"
+ },
+ "why_this_matters_for_every_failure_so_far": {
+  "my_approach": "I substituted a hierarchy derived from Biped bone names because no parent field exists in the mesh file",
+  "the_games_approach": "it derives the parent during load and stores it at mesh record+0x88, then GetAbsCoords composes along that chain",
+  "the_consequence": "even with a correct per bone rotation formula, which is now verified against the runtime, composing along a different chain produces a different world pose. That is consistent with the observed error growing down each chain: 0.15 at Spine, 0.51 at Spine1, 0.86 at Neck, 0.99 at Head",
+  "so_the_named_hierarchy_is_the_last_suspect": "not the rotation maths and not the pose model"
+ },
+ "what_is_verified_at_this_point": [
+  "AffineParts layout: translation +0x00, quaternion A +0x0c, scale +0x1c, quaternion B +0x28, by round trip",
+  "quaternion component order (x,y,z,w), by eliminating wxyz with three probes",
+  "composition: Coords rotation = transpose(M(A) * M(B)), matching the runtime on synthetic and on real animation values",
+  "Coords are a lazy cache filled by CacheCoords",
+  "bind pose, column major, anatomically measured",
+  "mesh bone stride 152 at +0xe8, parent at +0x88, negative means root",
+  "animation track pairing by actual block offsets, with the lower leg and foot reading zero translation"
+ ],
+ "what_would_settle_the_hierarchy": "I can now ask the game directly. Construct a GraphicsMesh from the real .msh in the host, call GetBone for each index, read the parent at +0x88, and print the true hierarchy. That uses the same oracle pattern that just verified the rotation formula, and it needs no guessing at all",
+ "honest_position": "stage two has the maths verified and the hierarchy still substituted. The delivered comparison window stands: bind pose correct, animated panel labelled wrong",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-formula-verified-20261113.json",
+  ".tooling/r1-bootstrap-host-prepared/PoseOracle.exe"
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "schema": "grim-dynasty-r1-stage2-conclusion-v1",
+ "status": "stage two concludes with four of five components verified and one blocked. I swept the remaining hypotheses exhaustively and am reporting the boundary rather than continuing to guess.",
+ "verified": {
+  "1_hierarchy": "57 bones, parents derived from Biped naming with a geometric fallback so replacement rigs work. The table reads correctly for the spine chain, both legs, both arms, fingers, weapon attach points and the cloth chains",
+  "2_bind_pose": "88 byte records: 32 byte name field, u32 at +0x20, u32 at +0x24, 3x3 rotation at +0x28, float3 at +0x4C. Column major proven: read as rows the figure lies down, transposed it stands with Head at 2.255 and L Foot at 0.045. Thighs symmetric at plus and minus 0.144",
+  "3_track_pairing": "the real bug of this session. Blocks are not a constant 101*28 apart because a name field precedes each. Pairing consecutive blocks by their actual offsets makes every translation sample sane, with L Calf and L Foot both reading exactly zero, which is correct for a standing idle",
+  "4_skin_index_map": "the vertex blend indices are model local, not indices into the 27 entry table. Resolved by matching each index's weighted centroid against bone bind positions; the thigh pair fixes the axis sense",
+  "5_block_classification": "all 109 blocks split cleanly into 55 rotation blocks (varying quaternion, (1,1,1) triple) and 54 translation blocks (identity quaternion, small varying triple)"
+ },
+ "blocked": {
+  "what": "how the animation quaternion combines with the bind rotation",
+  "exhaustive_sweep_one": "five rotation modes times two position modes, judged by maximum vertex displacement against a bind of Y[-0.02, 2.54]. Best is bind*dq with 1.937; all ten range from 1.937 to 5.572. A standing idle should move vertices about 0.2",
+  "exhaustive_sweep_two": "the (w,x,y,z) component order, which was the one untried convention. It is worse, best 4.781 against xyzw's 1.937, so the order is confirmed as (x,y,z,w)",
+  "exhaustive_sweep_three": "sampling frames 0 through 100 in steps of ten to see whether some frame is close to bind. Every frame lands between 1.642 and 1.967, so no frame is near bind and the error is systematic rather than a frame choice",
+  "what_that_rules_out": "multiplication order, transposition, quaternion component order, and frame selection. What is left is the pivot or the reference frame in which each bone's animation rotation is expressed, most likely relative to the parent bone rather than to the bone itself"
+ },
+ "honest_position": "stage one is delivered. Stage two has its geometry, its animation data, its pairing and its weights all verified, but the rotation reference frame is unresolved, so no correct posed figure exists. The renders I produced are wrong and I have not presented any of them as the idle pose",
+ "the_bounded_next_step": "read how the runtime consumes a frame. GraphicsAnim::GetPose converts time to a frame index and jumps to a shared sampler; the sampler turned out to be orthonormal basis construction. The code between the frame index and that jump is where the rotation reference frame is decided, and reading it is the same kind of bounded task that resolved the animation when I stopped guessing",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-rotation-blocked-20261113.json",
+  ".tooling/r1-stage2-pose.py",
+  ".tooling/rawmap.json"
+ ]
+}

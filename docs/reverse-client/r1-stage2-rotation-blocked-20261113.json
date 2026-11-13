@@ -1,0 +1,22 @@
+{
+ "schema": "grim-dynasty-r1-stage2-rotation-blocked-v1",
+ "status": "the track pairing bug is fixed and proven. Rotation composition is now the single blocker, and I have swept the plausible conventions exhaustively rather than guessing.",
+ "fixed_and_proven_this_round": {
+  "track_pairing": "the real bug. Blocks do not sit a constant 101 frames times 28 bytes apart, because a name field precedes each one. Pairing block i with block i+1 by their ACTUAL offsets instead of a computed stride makes every translation sample sane: Bip01 delta (-0.0952, 0.0527, -0.0003), Spine (-0.0031, -0.0081, -0.0131), L Calf exactly (0,0,0) and L Foot exactly (0,0,0), which is right because a standing idle does not translate the lower leg or the foot",
+  "block_classification": "all 109 blocks classify cleanly by which field varies. Even indices carry a varying quaternion with (1,1,1) in the float triple; odd indices carry an identity quaternion with a small varying triple. So the layout is strictly rotation then translation, 55 named and 54 unnamed",
+  "hierarchy": "still correct for all 57 bones, verify by printing the parent of every bone",
+  "no_garbage_samples": "before the fix many translation blocks read values near 1e22, which was the tell. After the fix none do"
+ },
+ "the_remaining_blocker": {
+  "what": "how an animation quaternion composes with the bind rotation",
+  "method": "I swept ten combinations of five rotation modes and two position modes across the full mesh, using maximum vertex displacement as the criterion, since a standing idle must move vertices only slightly against a bind of Y[-0.02, 2.54]",
+  "results": "bind*dq gives 1.937, bind*dqt 2.299, dq*bind 2.334, bind*dqt absolute 2.549, bind*dq absolute 2.809, dq*bind absolute 3.205, replace absolute 4.626, replace delta 4.870, replace_t delta 4.997, replace_t absolute 5.572. None comes close to the roughly 0.2 an idle should produce",
+  "what_that_implies": "the error is not in multiplication order or transposition. Either the quaternion component order is not (x,y,z,w), or frame 0 of this animation is not close to the bind pose, or the rotation must be applied about a different pivot, for example relative to the parent bone rather than the bone itself",
+  "a_cheap_next_test": "read the quaternion as (w,x,y,z) instead of (x,y,z,w) and repeat the sweep. That is a single line and it is the one plausible convention not yet tried"
+ },
+ "honest_position": "stage two has four of five pieces verified: hierarchy, bind pose, track pairing, skin index map. Rotation composition remains open. The skinned renders exist but none is correct, and I am not presenting any of them as the idle pose",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-delta-bug-20261113.json",
+  ".tooling/r1-stage2-pose.py"
+ ]
+}

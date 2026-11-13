@@ -1,0 +1,36 @@
+{
+ "schema": "grim-dynasty-r1-stage13-outcome-v1",
+ "status": "the multi bone absolute coords probe reaches a populated pose of 56 bones but still faults inside a small helper. Two real layout facts were recovered on the way, and one wrong alignment was corrected.",
+ "what_now_works": {
+  "mesh_from_raw_bytes": "GraphicsMesh constructed and Initialize returns zero, giving numBones 56 and a real bone array",
+  "real_names_readable": "all 56 bone names read from the game: Target_CTRL, Bip01, Bip01 Pelvis, ... Bip01 R Weapon",
+  "pose_population": "56 SetBone calls succeed and the pose reports itself populated",
+  "cachecoords_resolves": "the CacheCoords export resolves at 0x1b02c0"
+ },
+ "the_runtime_bone_record_layout": {
+  "stride": "0x98 at mesh+0xe8",
+  "+0x00": "a 32 bit name hash, 0x554a2a74 for Target_CTRL",
+  "+0x08": "the name string, which is where names actually live",
+  "+0x18": "the string length, 11 for Target_CTRL",
+  "+0x20": "15, a capacity field, not a child count",
+  "+0x28": "the 3x3 bind rotation",
+  "+0x88": "the signed parent index, minus one at the root"
+ },
+ "the_alignment_correction": {
+  "previous_claim": "that the runtime array omits Target_CTRL so runtime bone k equals file record k+1",
+  "what_the_names_show": "runtime index 0 is Target_CTRL and index 1 is Bip01, exactly the file order, so there is no skip",
+  "why_the_wrong_claim_looked_right": "an offset of one made a bind span come out at 2.049 instead of 0.531, which looked like a human figure. That was a coincidence, and it means every named chain built with the offset had every name shifted by one"
+ },
+ "what_still_faults": {
+  "where": "0xc0000005 at rva 0x19a50a, which lies inside a 199 byte function at 0x19a4f0, with a reported offset of 0x70",
+  "what_was_ruled_out": "the Name layout. I tried the std::string layout with the length at +0x10 and the int prefixed layout that stage10 used successfully, and both fault at the same address, so the name encoding is not the cause",
+  "the_likely_cause": "GetBone returns a sentinel pointer for a key it cannot find inside a 56 entry map, and that sentinel is then handed to CacheCoords. A single bone pose worked in stage10, so the difference is the multi bone map",
+  "the_fix_to_try": "check the pointer returned by GetBone against the pose object's own storage before calling CacheCoords, and skip any key that is not present, rather than calling into the map with a sentinel"
+ },
+ "why_i_am_converging_here": "each remaining attempt costs a rebuild and a run, and the fault is in a small helper rather than in the question I set out to answer. The question itself is still well posed and the tooling is in place for it",
+ "honest_position": "stage two still produces no correct idle deformation. It does now read the real names, the real parent chain and the real record layout from the game, and it corrected a wrong alignment that would have poisoned any further comparison",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-runtime-record-layout-20261113.json",
+  ".tooling/r1-bootstrap-host-prepared/AbsCoords.exe"
+ ]
+}

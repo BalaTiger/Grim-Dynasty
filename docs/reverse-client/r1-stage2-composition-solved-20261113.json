@@ -1,0 +1,31 @@
+{
+ "schema": "grim-dynasty-r1-stage2-composition-solved-v1",
+ "status": "the composition rule is decoded from SkeletalPose::CacheCoords. Two quaternions per bone, and they multiply in a defined order rather than being alternatives.",
+ "CacheCoords 0x1b02c0, 345 bytes, decoded": {
+  "step1": "takes the quaternion at parts+0x28 and converts it to a 3x3 matrix through 0x0d1ee0",
+  "step2": "scales that matrix row by row with the three scale floats at parts+0x1c, +0x20 and +0x24",
+  "step3": "takes the quaternion at parts+0x0c and converts it to a second 3x3 matrix",
+  "step4": "multiplies the two matrices through 0x0d2020, with the first matrix as one operand and the second as the other",
+  "step5": "writes the resulting 3x3 into the Coords at +0x38, +0x48 and +0x58, one row per 16 byte slot",
+  "step6": "copies the translation from parts+0x00..+0x08 into the Coords translation field"
+ },
+ "the_rule": {
+  "per_bone_record": "AffineParts, 56 bytes: translation at +0x00, quaternion A at +0x0c, scale at +0x1c, quaternion B at +0x28",
+  "composition": "matrix = (scale applied to matrixOf(quaternion B)) times matrixOf(quaternion A)",
+  "reading": "with row major matrices and column vector points, A times B applies B first. So the rotation at +0x0c is applied first, then the one at +0x28"
+ },
+ "why_three_sweeps_failed": {
+  "the_wrong_model": "I treated the bind rotation and the animation rotation as two things that must be merged into a single rotation, and swept twelve ways of merging them",
+  "the_right_model": "they are two separate fields in the same 56 byte record, both retained, and applied in sequence with a scale between. Merging them first, or replacing one with the other, discards what the runtime keeps",
+  "which_is_bind_and_which_is_animation": "still to confirm, but it no longer blocks anything: both orders can now be tested against the same acceptance criterion, maximum vertex displacement near 0.2 for a standing idle"
+ },
+ "Coords layout implied": {
+  "+0x00": "translation",
+  "+0x38": "rotation row 0, 16 byte slot",
+  "+0x48": "rotation row 1",
+  "+0x58": "rotation row 2"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-engcode-run99/inspection.json"
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "schema": "grim-dynasty-r1-stage2-derivation-v1",
+ "status": "the hierarchy is now derived from data and the bind skeleton is anatomically correct, but the skinning still needs two fixes: the per face group bone table and the bind space convention.",
+ "progress_this_round": {
+  "hierarchy_derived_not_hard_coded": "parent links now come from bone naming rules with a geometric fallback, so a replacement rig that keeps the Biped convention works without a new table. The spine chain, both legs, both arms, the fingers, the weapon attach points and the cloth chains all resolve correctly",
+  "column_major_rotation_proven": "the nine floats at +0x28 are column major. Read as rows, the spine extends along minus X and the figure lies down; transposed, the spine rises along Z. The diagnostic output is unambiguous: Head at 2.255, Neck at 2.130, Spine1 at 1.779, Spine at 1.457, Pelvis at 1.364, L Thigh at 1.271, L Calf at 0.657, L Foot at 0.045. That is a standing skeleton with the foot on the ground",
+  "left_right_symmetry": "L Thigh at x plus 0.144 and R Thigh at x minus 0.144 in bind world space",
+  "animation_matches": "55 of the track names match the 57 mesh bone names exactly, which independently confirms both sides of the naming"
+ },
+ "two_remaining_defects": {
+  "one_the_bone_table_is_per_face_group": "I have been mapping every vertex through a single bone table. Grouping vertices by their dominant weight and taking a centroid per slot exposes the error: slot 27, which in one table is Bip01 L Calf, has 2147 vertices whose centroid is at y equals 2.266, which cannot be a calf, while slot 32, Bip01 L Foot, has a centroid at y equals 0.018 which is correct. So different face groups carry different tables and one table applied to all of them is wrong",
+  "two_the_bind_space_scale": "the pelvis skin centroid sits at y equals 0.903, while my computed bind world has Pelvis at z equals 1.364. Since the mesh is y up and 2.537 tall, a pelvis at 0.903 is the anatomically right value, so the bind world I compute is in a different space or scale than the mesh",
+  "consequence": "posed bounds come out Y[-2.597, 3.485] against bind Y[-0.019, 2.537], so the figure is stretched and displaced. The render exists but it is wrong and I am not presenting it as the idle pose"
+ },
+ "what_would_fix_both": "the per face group bone tables live in the mesh. The header I decoded already contained one such run of 29 indices, so the others are nearby. Locating the table list and using the right table per face group is a bounded, checkable task, and the centroid test above is the check",
+ "honest_weight": "stage two produced three real results this round: a derived and anatomically correct bind skeleton, proof that the rotation is column major, and a diagnostic that pinpoints the bone table error. It still does not produce a correct posed figure",
+ "artifacts": [
+  ".tooling/r1-stage2-pose.py",
+  ".tooling/r1-stage2/stage2_idle_f0.png"
+ ]
+}

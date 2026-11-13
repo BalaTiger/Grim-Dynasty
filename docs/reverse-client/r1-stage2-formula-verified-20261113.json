@@ -1,0 +1,29 @@
+{
+ "schema": "grim-dynasty-r1-stage2-formula-verified-v1",
+ "status": "the rotation formula is confirmed against the runtime using a real animation quaternion. The composition is no longer in doubt. The remaining failure must be elsewhere, and the evidence points at hierarchy or translation rather than rotation.",
+ "the_decisive_comparison": {
+  "bone": "Bip01 L Calf",
+  "animation_quaternion": "track A reads (0, 0, 0.08878, 0.99605) as (x,y,z,w), about 10 degrees about Z",
+  "bind_rotation": "rows (0.9999, 0.0166, 0), (-0.0166, 0.9999, 0), (0, 0, 1), about -0.95 degrees about Z",
+  "my_prediction": "0.9871 0.1605 0 / -0.1605 0.9871 0 / 0 0 1",
+  "game_computes": "0.987 0.1605 0 / -0.1605 0.987 0 / 0 0 1",
+  "verdict": "exact agreement to four significant figures"
+ },
+ "what_is_now_proven": [
+  "the AffineParts layout: translation +0x00, quaternion A +0x0c, scale +0x1c, quaternion B +0x28, confirmed by a SetBone and GetBone round trip",
+  "the quaternion component order is (x,y,z,w), confirmed because wxyz was eliminated by three probes",
+  "the composition is Coords rotation = transpose( matrixOf(A) * matrixOf(B) ), matching the runtime on both synthetic and real inputs",
+  "Coords are a lazy cache filled by CacheCoords, not by the getter"
+ ],
+ "why_this_does_not_yet_produce_a_correct_pose": {
+  "the_limit_of_this_probe": "the real calf probe put the animation quaternion in A and the bind rotation in B, and also tried the swap. Both give the same answer because both rotations are about Z, so the swap is unobservable here. The probe therefore confirms the formula and the component order but not the A/B assignment",
+  "what_that_leaves": "the per bone rotation maths is right, so the whole body failure has to come from something the single bone probe does not exercise: the parent chain, the translation composition, or which track belongs to which bone",
+  "the_strongest_suspect": "hierarchy. A single bone test is unaffected by hierarchy, and the earlier full body test showed error accumulating down each chain, roughly 0.15 at Spine, 0.51 at Spine1, 0.86 at Neck, 0.99 at Head. That pattern is a chain problem, not a local rotation problem"
+ },
+ "the_next_probe_that_would_settle_it": "run the oracle on two bones with a parent relationship, setting the parent then the child, and compare the child's Coords against my world chain product. If the game returns something different, the hierarchy convention is wrong, not the rotation",
+ "honest_position": "stage two still has no correct full body pose. The rotation formula is now verified against the runtime, which is real progress: the remaining unknown has been narrowed from the maths to the chain",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-probes-solved-20261113.json",
+  ".tooling/r1-bootstrap-host-prepared/PoseOracle.exe"
+ ]
+}

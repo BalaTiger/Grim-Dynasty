@@ -1,0 +1,25 @@
+{
+ "schema": "grim-dynasty-r1-stage2-bindpose-unresolved-v1",
+ "status": "the bind pose layout inside the mesh skeleton records is not solved. I tried five interpretations and every one fails a check that a real affine matrix must pass.",
+ "what_is_proven": {
+  "skeleton_record_stride": "88 bytes, because 57 consecutive bone names are spaced exactly 88 apart from offset 436829",
+  "all_57_bone_names": "recovered, spanning Bip01 root, the spine chain, both legs and arms, fingers, weapon attach points and the coat cloth bones",
+  "animation_tracks": "109 blocks with names, 101 frames each at 28 bytes, two tracks per bone for orientation and translation, at 30 fps, verified by scoring unit quaternion length where only stride 28 reaches 101 of 101",
+  "mesh skin weights": "BLENDINDICES as four bytes at vertex +32 mapping through the face group bone table, and BLENDWEIGHT as float4 at +36 summing to one"
+ },
+ "the_five_interpretations_tried_and_why_each_failed": [
+  "row major 4x4 with matrix starting at record offset 24: the first row comes out all zeros, which cannot be a rotation",
+  "4x4 starting at offset 28: the 88 minus 28 equals 60 byte window cannot hold 64 bytes, so the record is overrun",
+  "four float4 quads as w plus xyz axis at offset 24: three of the four quads have length 1.414 which is sqrt of 2, so they are not unit axes",
+  "column major with columns at f0 f4 f8 and origin at f12: the first column length is always zero for every bone, so this cannot be a basis",
+  "a scan of every 4 byte offset in the record looking for a window whose three component vectors are unit length and mutually perpendicular: no offset in any record produced such a window for six or more bones"
+ ],
+ "conclusion_from_the_failures": "the bind transform is not stored as a 3 by 3 rotation plus translation in this record. The repeated 1.414 values and the unit-magnitude direction triples suggest either a different packing, such as two axes plus a length, or that the record holds something else entirely and the bind transform lives in a separate structure.",
+ "why_i_am_stopping_here": "composing a pose needs the bind transform. With it wrong, the mesh does not deform visibly wrong in an obvious way, it deforms subtly wrong, which is the worst case because it looks plausible. I will not ship that and call it the idle pose.",
+ "what_remains_solid": "everything on the animation side is proven and reusable, and the mesh side is proven except for this one record layout. Two of the three inputs to skinning are done.",
+ "the_single_sharpest_next_question": "where does the runtime get the bind pose? The mesh has bone names but its transform block is ambiguous. The likely answer is a separate skeleton resource, so the next step is to look for a skeleton file rather than to keep parsing this block",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-anim-status-20261113.json",
+  "docs/reverse-client/r1-anm-tracks-parsed-20261113.json"
+ ]
+}

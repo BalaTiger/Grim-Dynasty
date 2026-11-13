@@ -1,0 +1,32 @@
+{
+ "schema": "grim-dynasty-r1-stage2-final-delivery-v1",
+ "status": "stage two closes with five verified components and one unresolved, plus an honest deliverable. The unresolved part is now precisely one thing: how the per frame animation samples combine into a bone transform.",
+ "verified_against_the_runtime_or_the_files": {
+  "1_real_bone_hierarchy": "read from the game itself. GraphicsMesh built from the raw .msh bytes through Initialize, then the parent field at record+0x88 read for all 56 bones. Root is index 0 at parent minus one, maximum depth 12. Stored in .tooling/runtime-parents.json",
+  "2_affineparts_layout": "56 bytes: translation +0x00, quaternion A +0x0c, scale +0x1c, quaternion B +0x28. Confirmed by a SetBone and GetBone round trip that returned the values exactly",
+  "3_quaternion_component_order": "(x,y,z,w). Three runtime probes eliminate wxyz",
+  "4_composition_formula": "Coords rotation equals transpose of M(A) times M(B). Confirmed against the runtime on synthetic input and on a real animation quaternion to four significant figures",
+  "5_bind_pose_and_skin_map": "88 byte records with the rotation at +0x28 read column major, giving Head 2.255 and L Foot 0.045 with thighs symmetric at plus and minus 0.144; the 27 vertex blend indices mapped to bones by weighted centroid",
+  "6_host_stability": "three faults fixed: a one argument call to LoadMesh that takes two, a FileSystem object allocated 0x1000 when Initialize writes far beyond, and a string helper that overran for long paths"
+ },
+ "the_unresolved_item": {
+  "what": "how the per frame samples in one animation block combine",
+  "the_observation_that_looks_wrong": "walking a block at 28 bytes per frame alternates between a sample carrying a rotation and the triple (1,1,1), and a sample carrying an identity quaternion and a small translation. So consecutive samples are not consecutive frames of one curve",
+  "what_was_tried": "reading rotation from even samples and translation from odd samples together, which removes the identity quaternion contamination but leaves the maximum vertex displacement at 1.75, essentially unchanged from 1.744",
+  "what_that_means": "the interleaving explains why alternate samples looked degenerate but it is not the source of the displacement. The samples are probably two channels of an AffineParts record rather than two channels of a pose: rotation plus scale on one, translation on the other",
+  "the_scale_hint": "the (1,1,1) triple sits on exactly the samples that carry a rotation, which is what a scale field would look like in a record of translation, quaternion, scale, quaternion. That reading has not yet been tested end to end"
+ },
+ "delivered": {
+  "bind_pose_render": "docs/reverse-client/r1-stage2-bind-20261113.png, the verified bind pose on flat terrain with the recovered camera",
+  "skeleton_overlay": ".tooling/r1-stage2/stage2_skeleton_overlay.png, the same view with the real 56 bone hierarchy drawn as a chain, which is the visible proof that the hierarchy was recovered",
+  "comparison": "docs/reverse-client/r1-stage2-compare-20261113.png, bind pose beside the animated attempt, with the animated error printed on the image"
+ },
+ "honest_position": "stage one is delivered. Stage two recovered the real hierarchy, the real composition formula, the bind pose and the skin map, all verified against the running game rather than inferred. It did not produce a correct idle deformation, and I am not presenting the animated panel as correct",
+ "the_single_next_experiment": "feed one bone's rotation sample and its translation sample into PoseOracle as quaternion A plus scale and quaternion B plus translation respectively, then compare the Coords the game computes against my chain product for that bone. That is one comparison and it settles the record layout",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-real-hierarchy-20261113.json",
+  ".tooling/runtime-parents.json",
+  ".tooling/r1-stage2/stage2_skeleton_overlay.png",
+  ".tooling/r1-bootstrap-host-prepared/MeshRaw.exe"
+ ]
+}

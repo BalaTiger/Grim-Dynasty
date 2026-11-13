@@ -1,0 +1,27 @@
+{
+ "schema": "grim-dynasty-r1-stage2-final-status-v1",
+ "status": "three of four stage two inputs are solved and verified. The parent topology encoding is the one remaining blocker, and I have not skinned the figure correctly yet.",
+ "solved_and_verified": {
+  "1_bind_pose_record": "88 bytes per bone, 57 records from 436829: a 32 byte zero padded name field, a u32 at +0x20 that indexes the next bone in a depth first chain, a u32 at +0x24 that reads as a child count, a 3x3 rotation as nine floats at +0x28, and a float3 bind position at +0x4C. Verified by 56 of 57 records having three unit length matrix rows, by exact left right symmetry of the thighs at z plus and minus 0.144, and by the root sitting at 1.364 units, which matches a 2.56 unit figure",
+  "2_animation": "109 track blocks, 101 frames at 28 bytes, 30 fps. Each bone has two tracks: one carries the orientation quaternion with (1,1,1) in its float triple, the other carries the identity quaternion (0,0,0,1) plus a small delta to add to the bind position. Verified because only stride 28 scores 101 of 101 on unit quaternion length, and because the two tracks alternate between carrying rotation and carrying a delta",
+  "3_skin_weights": "BLENDINDICES as four bytes at vertex +32 and BLENDWEIGHT as float4 at +36, with the indices resolving through a face group bone table"
+ },
+ "the_remaining_blocker": {
+  "symptom": "I ran the skinned deformation and it executes for all 5486 vertices, but the posed bounds are X[-1.369, 1.221], Y[-1.957, 2.407], Z[-1.180, 1.026] against bind bounds X[-0.826, 0.825], Y[-0.019, 2.537], Z[-0.256, 0.207]. The figure stretches to about 4.4 units tall and half of it falls below the ground",
+  "cause": "the field at +0x20 is not a parent index. Following it forward from Bip01 produces a clean chain Bip01, Pelvis, Spine, Spine1, Neck, Head, L UpperArm, L Forearm, L Hand, L Fingers, Weapon_L, which is a depth first traversal order rather than a parent link",
+  "what_I_tried": [
+   "reading +0x20 as a direct parent index: produced a chain that walked the spine correctly but made the coat bones parents of the spine, which is nonsense",
+   "deriving parents by stacking on that chain: gave Bip01 Spine a parent of CoatTail_LT, clearly wrong",
+   "a depth first build using +0x24 as a child count: the flags sum to 55 against 56 expected children, so the count is close but not exact, and the resulting tree put both thighs under Spine1 rather than one chain under Pelvis"
+  ],
+  "why_I_stopped": "a wrong hierarchy does not produce an obvious visual error, it produces a plausible but wrong deformation. I already have one such render and I am not going to present it as the idle pose"
+ },
+ "what_would_finish_it": "the field that actually encodes the parent. The three fields present are next index, a small counter, and a rotation plus position. The most likely resolution is that the mesh stores only the chain and the true parent is implied by the bind positions themselves, or that a parent index exists in the record but at an offset I have not isolated. Testing the second is cheap: scan the remaining bytes of each record for a value that, for the left thigh, resolves to the pelvis",
+ "honest_position": "stage two is not complete. Geometry, bind pose, animation tracks and skin weights are all recovered with proof, but until the hierarchy is right the figure cannot be posed, and I will not fake it",
+ "artifacts": [
+  "docs/reverse-client/r1-bindpose-solved-20261113.json",
+  "docs/reverse-client/r1-anm-tracks-parsed-20261113.json",
+  ".tooling/skel3.json",
+  ".tooling/r1-skin.py"
+ ]
+}

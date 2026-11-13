@@ -1,0 +1,17 @@
+{
+ "schema": "grim-dynasty-r1-skel-block-header-v1",
+ "status": "the skeleton block header inside the mesh is decoded. This narrows the bind pose problem without yet solving it.",
+ "where_the_block_sits": "the mesh layout is vertex block, then index block ending at 436665, then a 164 byte skeleton header, then 57 records of 88 bytes starting at 436829",
+ "the_header_fields": {
+  "+0x08": "3262, which equals the triangle count of the mesh, so this block repeats the face count",
+  "+0x10 to +0x24": "six floats reading (-0.001, 1.259, -0.024) and (0.826, 1.278, 0.231). These look like a bounding box min and max and their size matches the figure, about 0.83 by 0.02 by 0.26, so this is almost certainly the skeleton's or mesh's bounds",
+  "+0x28 onward": "a run of small integers: 27, 29, 26, 17, 31, 30, 34, 10, 38, 39, 2, 18, 19, 27, 32, 36, 44, 46, 47, 35, 28, 33, 37, 43, 41, 45, 49, 50, 6. The handoff had already identified the subsequence 29, 26, 17, 31, 30 as Head, Neck, Spine1, R Clavicle, L Clavicle, so this run is a face group bone table",
+  "tail": "the two integers 4932 and 56. 56 matches the bone count reported by the animation header, and 4932 is close to 57 times 88 minus 84"
+ },
+ "why_57_records_against_56_bones": "the records begin with Target_CTRL, which is a control object rather than a deform bone. Counting Target_CTRL separately gives 56 deform bones plus one controller, which reconciles the two numbers",
+ "what_this_does_not_yet_give_me": "the header describes the bone set and the bounds but not the bind transforms. The 88 byte records still resist being read as affine matrices, and I listed five failed interpretations in the previous record",
+ "the_sharper_next_question": "since the header already contains a bone table, and the animation gives per bone rotation and translation, it is possible that the mesh record does not need to carry a full bind matrix at all: if the record carries only a bind translation plus a parent index, the orientation could be reconstructed from the animation. That is a hypothesis I have not tested",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-bindpose-unresolved-20261113.json"
+ ]
+}

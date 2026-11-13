@@ -1,0 +1,24 @@
+{
+ "schema": "grim-dynasty-r1-stage2-anim-status-v1",
+ "status": "the animation track layout is fully solved and all 109 track blocks are parsed with bone names. The skeleton record layout is partially solved. Skinning is not yet done.",
+ "animation_solved": {
+  "block": "u32 name length, the name, then a track of 101 frames at 28 bytes, then a second unnamed track of the same size",
+  "record": "float4 quaternion at +0x00 and three floats at +0x10",
+  "the_two_tracks_per_bone": "for Bip01 the first track has a varying quaternion with the three floats pinned at (1,1,1), while the second has an identity quaternion (0,0,0,1) with three floats that vary near (-0.0952, 0.05 to 0.08, ~0). So one track is orientation and the other is translation, each using a neutral sentinel in the field it does not animate",
+  "counts": "109 blocks, 55 named, 101 frames, 30 fps",
+  "verification": "a candidate start is scored by how many of its 101 frames hold a float4 of length 1 within five percent. Only stride 28 reaches 101 of 101, at offsets 5708 for Bip01 and 11380 for Bip01 Pelvis"
+ },
+ "skeleton_partially_solved": {
+  "record_stride": "88 bytes, confirmed by 57 consecutive names all spaced exactly 88 apart starting at 436829",
+  "all_57_names": "Target_CTRL, Bip01, Bip01 Pelvis, Bip01 Spine, Bip01 Spine1, Bip01 Neck, Bip01 Head, the L and R Thigh, Calf, Foot, Toe0, Clavicle, UpperArm, Forearm, ForeTwist, Hand, Finger0, Finger1, Bone_Shoulder_L and R, Weapon_L and R Parent and Parent_Fix, Bip01 L and R Weapon, and the coat bones CoatTail_LT01, LT02, LT, RT, RT, C, 01, 02, 03, LB01 through LB05, RB, RB1, plus Coat_Loin_1, 2 and 3",
+  "what_is_certain": "a unit quaternion (0,0,0,1) appears at offset 28 inside the Target_CTRL record, followed by (0,0,1,0), (0,1,0,0) and (1,0,0,0), which is the identity basis written row by row",
+  "what_is_not_certain": "88 minus 28 leaves 60 bytes, while a full 4 by 4 float matrix needs 64. So either the name field is 24 bytes and the matrix 64, or the matrix is stored as three rows plus a translation. I have not resolved which, and I will not guess",
+  "additional_fields": "interpreting the Bip01 record as u32 gives 2 at offset 36 and 8 at offset 40, which reads naturally as a parent index of 2 and a child count of 8, but I have not confirmed that reading"
+ },
+ "why_i_stopped_short": "composing a pose needs both the per bone animated local transform and the bind pose to attach it to the mesh. The animated side is solved. The bind side has a 4 byte ambiguity in the record, and guessing it would silently produce a wrong skeleton rather than an error, which is the worst failure mode for this kind of work.",
+ "honest_position": "stage two is still incomplete. Two of its three inputs are recovered with proof, and the third needs one more careful pass. I am not going to render a mis-bound figure and call it the idle pose.",
+ "artifacts": [
+  "docs/reverse-client/r1-anm-tracks-parsed-20261113.json",
+  ".tooling/anims/tracks.json"
+ ]
+}

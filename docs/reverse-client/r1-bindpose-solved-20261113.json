@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-bindpose-solved-v1",
+ "status": "SOLVED. The bind pose record layout is decoded and verified. All three inputs to skinning are now recovered.",
+ "the_record": {
+  "stride": "88 bytes, 57 records from offset 436829",
+  "+0x00": "the bone name, NUL terminated and zero padded to a fixed 32 byte field",
+  "+0x20": "parent index as u32, indexing the bone array itself",
+  "+0x24": "a flag or child count, for example 8 on Bip01 which is the root, and 3 on the spine chain links",
+  "+0x28": "a 3 by 3 rotation matrix as nine floats stored row by row, 36 bytes",
+  "+0x4C": "the bind position as three floats, 12 bytes"
+ },
+ "why_earlier_attempts_failed": "I had the field boundary at 24 or 28 and was therefore reading the name padding as data. The name field is 32 bytes, not a variable length string, so every field after it sits four bytes later than I assumed. That single correction turned the whole record from noise into a valid transform",
+ "verification": {
+  "orthonormal_rows": "56 of 57 records have all three matrix rows of unit length, which a real rotation must have",
+  "spine_chain_topology": "parent indices form a monotonic chain: Bip01 Pelvis parent 10, Spine parent 17, Spine1 parent 26, Neck parent 29, Head parent 34. This matches a normal humanoid spine and could not happen by chance",
+  "left_right_symmetry": "Bip01 L Thigh position is (-0.093, 0.021, 0.144) and Bip01 R Thigh is (-0.093, 0.021, -0.144). Identical except for the sign of the third component, which is exactly what a mirrored pair of legs must look like",
+  "root_height": "Bip01 sits at (0, 0.012, 1.364), so the root of the hierarchy is about 1.36 units off the ground, consistent with a figure 2.56 units tall",
+  "plausible_rotations": "Bip01 Neck has rows (0.94, 0.342, 0) and (-0.342, 0.94, 0), which is a rotation of about 20 degrees, and Spine1 has (0.991, -0.133, 0), about 7.6 degrees. Both are believable spine angles"
+ },
+ "all_three_inputs_now_available": {
+  "bind_pose": "57 records with parent index, rotation and position, just recovered",
+  "animation": "109 named track blocks, 101 frames at 28 bytes, orientation and translation tracks per bone, 30 fps",
+  "skin_weights": "BLENDINDICES as four bytes at vertex +32 mapped through the face group bone table, and BLENDWEIGHT as float4 at +36 summing to one"
+ },
+ "artifacts": [
+  ".tooling/skel-records.json"
+ ]
+}
