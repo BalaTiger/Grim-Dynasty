@@ -42,7 +42,18 @@ typedef struct { float m[16]; } mat4;
 // RECOVERED: CameraPitchDefault in ingameui/hud.tpl is 40 degrees, with CameraPitchMin 30 and
 // CameraPitchMax 50. Note that the camera also reads a live distance from g_camDistance below,
 // which starts at CameraDistanceDefault 40; this pitch is the only fixed camera angle.
-#define CAMERA_PITCH_DEG  40.0f
+// RECOVERED: the shipped camera does not hold one pitch. GameCamera::SetZoom 0x1802bf3d0
+// recomputes the pitch from the current distance, interpolating between four endpoints in two
+// linear segments, then calls SetCameraPitch(pitch * 0.017453292), that is degrees to radians.
+//
+// The endpoints come from the constructor 0x1802bdc60 and ResetToDefaults 0x1802be240:
+//   +0x570 distance min, +0x574 distance max, +0x568 and +0x57c the two pitch endpoints,
+//   +0x10c and +0x110 the breakpoint and the near pitch written by later setup.
+// ingameui/hud.tpl overrides the distances to 10, 40 and 50 and the pitches to 30, 40 and 50
+// through the UI layer, so those are the values a player sees.
+#define PITCH_NEAR_DEG    30.0f     // CameraPitchMin, ingameui/hud.tpl
+#define PITCH_MID_DEG     40.0f     // CameraPitchDefault, ingameui/hud.tpl
+#define PITCH_FAR_DEG     50.0f     // CameraPitchMax, ingameui/hud.tpl
 
 // RECOVERED: Camera::Camera 0x448e0 writes the field of view at +0x34, and this is pi/3. The
 // minimap camera's mmCameraFOV in gameproxies.tpl is also 60, which agrees.
@@ -264,6 +275,24 @@ static mat4 matMul(mat4 a, mat4 b)
 // is accounted for. Deriving the matrix from the verified per point projection removes
 // that guesswork: the Python side checks it against the CPU renderer to under half a
 // pixel before it is used here.
+// Distance to pitch, following GameCamera::SetZoom 0x1802bf3d0.
+//
+// SetZoom computes two segments: below the breakpoint it interpolates from the near pitch to
+// the mid pitch, above it from the mid pitch to the far pitch. The breakpoint here is the
+// shipped default distance, 40, which is the middle of the 10 to 50 range.
+static float pitchForDistance(float dist)
+{
+    const float dMin = 10.0f;   // CameraDistanceMin, ingameui/hud.tpl
+    const float dMid = 40.0f;   // CameraDistanceDefault, ingameui/hud.tpl
+    const float dMax = 50.0f;   // CameraDistanceMax, ingameui/hud.tpl
+    if (dist <= dMid) {
+        const float t = (dist - dMin) / (dMid - dMin);
+        return PITCH_NEAR_DEG + t * (PITCH_MID_DEG - PITCH_NEAR_DEG);
+    }
+    const float t = (dist - dMid) / (dMax - dMid);
+    return PITCH_MID_DEG + t * (PITCH_FAR_DEG - PITCH_MID_DEG);
+}
+
 static mat4 buildViewProjectionAt(float targetX, float targetZ, float planeY, float dist,
                                   float pitchDeg, float yawRad, float fovyRad,
                                   float zn, float zf, float width, float height)
@@ -1025,21 +1054,40 @@ int main(void)
         const float camX = rawX;
         const float camZ = rawZ;
 
-        // The shipped camera eases toward its target while a transition is flagged rather
-        // than jumping. Same first order form, time constant chosen so one wheel notch takes
-        // roughly a fifth of a second to settle.
+        // Distance easing, following GameCamera::Update 0x1802bf120.
+        //
+        // The shipped easing is not a fixed time constant. It takes the remaining gap,
+        // multiplies by the frame time in seconds and by 4, then clamps the step so it can
+        // never overshoot: with the target below the current value the step is at most the
+        // gap, and likewise above. It is a ratio of the gap, so it closes fast when the gap is
+        // large and slowly when it is small, which is what a wheel notch looks like in game.
         {
-            const float dz = 1.0f / 60.0f;
-            const float a = 1.0f - expf(-dz / 0.060f);
-            g_camDistance += (g_camDistanceTarget - g_camDistance) * a;
+            const float dtSec = 1.0f / 60.0f;
+            const float gap = g_camDistanceTarget - g_camDistance;
+            if (fabsf(gap) > 0.0001f) {
+                float step = gap * dtSec * 4.0f;
+                if (g_camDistanceTarget <= g_camDistance) {
+                    if (step <= gap) step = gap;
+                } else {
+                    if (gap <= step) step = gap;
+                }
+                g_camDistance += step;
+            } else {
+                g_camDistance = g_camDistanceTarget;
+            }
         }
-        mat4 wvp = buildViewProjectionAt(camX, camZ, 1.05f, g_camDistance, CAMERA_PITCH_DEG,
+
+        // RECOVERED: the pitch follows the distance, it is not held constant.
+        const float camPitchDeg = pitchForDistance(g_camDistance);
+        const float camPitchRad = camPitchDeg * 3.14159265358979f / 180.0f;
+
+        mat4 wvp = buildViewProjectionAt(camX, camZ, 1.05f, g_camDistance, camPitchDeg,
                                          3.14159265358979f, CAMERA_FOVY,
                                          CAMERA_NEAR, CAMERA_FAR,
                                          (float)g_width, (float)g_height);
         const float eyeX = camX;
-        const float eyeY = 1.05f + g_camDistance * sinf(CAMERA_PITCH_DEG * 3.14159265358979f / 180.0f);
-        const float eyeZ = camZ - g_camDistance * cosf(CAMERA_PITCH_DEG * 3.14159265358979f / 180.0f);
+        const float eyeY = 1.05f + g_camDistance * sinf(camPitchRad);
+        const float eyeZ = camZ - g_camDistance * cosf(camPitchRad);
 
         TerrainConstants c;
         ZeroMemory(&c, sizeof(c));

@@ -1,0 +1,40 @@
+{
+ "schema": "grim-dynasty-r1-ambiance-v1",
+ "status": "the AmbientManager layout and colour formulas are recovered. The colour VALUES are not: they are runtime world data, and that data has not been located in the shipped files, so the renderer's current lighting numbers remain a placeholder and must not be presented as recovered.",
+ "what_is_recovered": {
+  "the_manager": "GAME::AmbianceManager, constructor 0x1800315e0, 35 methods. The environment block stride is 0xbc bytes and the constructor's loop runs 3 times, so there are 3 environment slots.",
+  "light_color": {
+   "address": "0x180031b50",
+   "formula": "r = base.r * scale.r, g = base.g * scale.g, b = base.b * scale.b, a = 1, when byte this[0xb1] is non zero. When this[0xb1] is zero the base colour is returned unchanged.",
+   "fields": "base at +0xdc..+0xe8, scale at +0x10c, +0x110, +0x114"
+  },
+  "sky_ambient_color": {
+   "address": "0x180031c00",
+   "fields": "base at +0xec..+0xf8, scale at +0x11c, +0x120, +0x124"
+  },
+  "ground_ambient_color": {
+   "address": "0x180031cf0",
+   "fields": "base at +0xfc..+0x108, scale at +0x12c, +0x130, +0x134"
+  },
+  "light_direction": {
+   "address": "0x180031de0",
+   "formula": "returns a reference to the Vec3 at this + environment*0xbc + 0x13c. It is returned by address, so it is used as stored and is not normalised at the getter.",
+   "why_this_matters": "the direction is data, so the renderer must not invent a normalised sun vector and then treat it as recovered"
+  },
+  "shadow_intensity": {
+   "address": "0x180032cc0",
+   "formula": "returns the float at this + 0xcc, a single value shared across all environments"
+  },
+  "night_light_flag": "this[0xb1] selects whether the scaled or the unscaled colour is returned. This is the day and night switch, and it is why every colour getter has two branches.",
+  "constructor_defaults": "the constructor zeroes the block and writes 1.0 into the three scale fields of each environment. It does not write the base colours, which confirms those arrive with the world data rather than being compiled in."
+ },
+ "what_is_not_recovered": {
+  "the_colour_values": "no compiled-in default exists. The three environment blocks are filled at runtime.",
+  "where_the_data_lives": "searched the extracted templates (engine_light.tpl, engine_daynightlight.tpl and the rest) and they describe per light actor properties such as radius and color, not the scene ambience. Searched the 28,176 arz paths for ambience and environment records and found only sound and effect records. Scanned the first four megabytes of world001.map and the occurrences of Ambien and Light there are place names and sound bank paths, not lighting.",
+  "consequence": "the four colours now in the shader are still a placeholder. They are labelled DEMO in the source for that reason."
+ },
+ "the_shader_side_gap": "the shipped terrain shader also takes shadowSampler0 through shadowSampler3, a bump sampler and an opacity sampler, none of which this renderer binds. So even with the right colours the shading would not match, because the original has more inputs.",
+ "artifacts": [
+  "docs/reverse-client/r1-ambiance-structure-20261119.json"
+ ]
+}

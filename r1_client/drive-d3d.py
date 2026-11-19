@@ -272,12 +272,21 @@ class Driver:
         """Lowest skinned vertex per frame of a clip, in the figure's own space.
 
         The run clip carries no vertical root motion: the bob lives in the bone poses. The
-        shipped game drops the figure onto the terrain by sampling its height, which is what
-        Terrain::GetHeight 0x1cc700 and GetHeightInterpolated 0x1cc720 exist for. This ground
-        is a flat plane at y = 0, so the equivalent is to offset each frame by its own lowest
-        point. Without it the feet hang between 0.06 and 0.23 units above the floor, and
-        because that gap changes per frame the figure reads as bobbing by up to 14 pixels,
-        touching the ground on some frames and floating on others.
+        shipped game drops the figure onto the ground by asking Level::GetGroundHeight
+        0x130990 for the height under it. That function is a thin dispatch: if the level has a
+        terrain object at +0x30 it forwards to a virtual call at +0x100 of that object, and if
+        there is no terrain it returns 0.0.
+
+        This demo has no heightfield, so it is the second case and the ground is exactly y = 0.
+        The correct thing to do is therefore to place the lowest point of the pose on y = 0,
+        which is what the constant offset below does. Without it the feet hang between 0.06
+        and 0.23 units above the floor, and because that gap changes per frame the figure
+        reads as bobbing by up to 14 pixels, touching the ground on some frames and floating
+        on others.
+
+        Note the address that used to be quoted here, Terrain::GetHeight 0x1cc700, is wrong:
+        that address is Terrain::PathingFirstPass. Level::GetGroundHeight 0x130990 is the
+        function that actually answers this question.
         """
         key = ('lows', clip)
         if key in self._frames_cache:
@@ -294,7 +303,10 @@ class Driver:
             bw = _st.unpack_from('<4f', raw, o + 36)
             verts.append((pos, bi, bw))
         lows = []
-        frame_count = 25 if clip == 0 else 101
+        # Both counts are read from the clips rather than restated here. Hardcoding 25 and 101
+        # was wrong on both, and it silently desynchronised the moment either clip changed:
+        # the run clip's period is 24 intervals and the idle clip has 100.
+        frame_count = self.run_frames + 1 if clip == 0 else self.idle_frames + 1
         for fr in range(frame_count):
             _b, mats = self._load_frame(clip, fr)
             lo = 1e9
