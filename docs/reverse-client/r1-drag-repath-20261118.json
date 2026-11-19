@@ -1,0 +1,42 @@
+{
+ "schema": "grim-dynasty-r1-drag-repath-v1",
+ "status": "the hold and drag behaviour is located and decoded. It is not a special mode: every mouse move issues a normal move request, and the state machine decides whether to re-issue the path based on a direction dot product and two distance dead zones.",
+ "the_call_chain": {
+  "input_layer": "GAME::InputDevice lives in Engine.dll with MouseEvent, ButtonEvent and their ConvertToButtonEvent helpers. The player side never sees raw mouse input, it sees move requests",
+  "player_state_machine": {
+   "ControllerPlayerState::DefaultRequestMoveAction 0x180163250": "the shared handler. Signature is (this, bool forbidMove, bool secondFlag, WorldVec3 const& target)",
+   "ControllerPlayerStateIdle::RequestMoveAction 0x180165a70": "idle receiving a move request",
+   "ControllerPlayerStateMoveTo::RequestMoveAction 0x180166090": "already moving and receiving a new target. This is the drag path",
+   "ControllerPlayerStateJumpToUseSkill::RequestMoveAction 0x180167410": "jump variant",
+   "ControllerMonsterState*::RequestMove": "the monster counterparts, same interface"
+  }
+ },
+ "what_the_drag_actually_does": {
+  "step_one_direction": "WorldVec3::operator-(target, currentCoords) gives the delta, then it is normalised in the xz plane only: fVar3 = 1 / sqrt(dx*dx + dz*dz), with the y component forced to zero",
+  "step_two_dot_product": "the unit delta is dotted with the stored direction at this+0x20, +0x24, +0x28",
+  "the_threshold": "if the dot product is at or below 0.9999998 the direction changed, so it calls ControllerPlayerState::DefaultRequestMoveAction with the new target and the path is recomputed. If the dot product is above that, the new target is nearly the same direction and the code only copies the new coordinates into this+0x30, +0x38, +0x40 without re-issuing anything",
+  "why_0_9999998": "it is one minus epsilon, so it means the two unit vectors are collinear to within floating point. In practice: dragging sideways along the same heading just moves the goal, while dragging to a different heading rebuilds the path"
+ },
+ "the_gates_inside_DefaultRequestMoveAction": {
+  "forbid_flag": "if param_1 is set, return immediately. That is how the game suppresses movement, for example during a cutscene or a skill lock",
+  "no_region": "if WorldVec3::GetRegion on the target returns null, the request is dropped. A point outside any loaded region is ignored rather than moving the character toward it",
+  "the_dead_zone": "two checks compare a squared delta against 0.00062500004, which is 0.025 squared. A new target within 0.025 world units of where the character or the previous target already is gets ignored. That is the jitter filter which stops a stationary cursor from re-pathing every frame",
+  "walkability": "later in the function a call must return 1 before the move proceeds, so an unwalkable destination is rejected",
+  "the_action_name": "the action it builds is literally named MoveTo, six characters, passed to the action constructor"
+ },
+ "what_this_means_for_the_demo": {
+  "current_behaviour": "the demo paths only on a click, so a drag does nothing until release and re-click",
+  "the_faithful_behaviour": "on every mouse move while the button is held, compute the target, then re-issue the path only when the new direction differs from the stored one by more than the dot product threshold, and ignore targets inside the 0.025 unit dead zone",
+  "the_cheap_approximation_that_matches": "re-path on button-hold motion whenever the target moved more than 0.025 world units, with the direction test as a refinement. The dead zone is the part that matters most for feel, because without it a held cursor jitters the path every frame"
+ },
+ "the_corrected_addresses": {
+  "note": "two addresses I had recorded earlier were wrong, and this matters because I decompiled the wrong functions earlier in the session",
+  "Character::RequestMove": "0x18006dc50, not 0x18006dc40. 0x18006dc40 is a different function in the same neighbourhood",
+  "ControllerAI::RequestMove": "0x1801237f0, not 0x180123a30. 0x180123a30 is ControllerAI::ChatCommandUseSkill",
+  "how_this_was_caught": "rea function on the recorded addresses returned names that did not match, which exposed the drift. Searching by name gave the correct table"
+ },
+ "artifacts": [
+  ".tooling/read-callers.py",
+  "docs/reverse-client/r1-anim-state-machine-20261118.json"
+ ]
+}

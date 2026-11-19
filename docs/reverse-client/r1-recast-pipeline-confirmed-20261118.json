@@ -1,0 +1,59 @@
+{
+ "schema": "grim-dynasty-r1-recast-pipeline-confirmed-v1",
+ "status": "CORRECTION to my earlier conclusion. The game does not hand assemble navmesh polygons. It embeds the full Recast pipeline and runs it per cell group at load time, then hands the result to Detour for queries. My earlier reading of FUN_1801e8de0 stopped too early and I drew the wrong conclusion from it.",
+ "what_i_got_wrong_before": {
+  "the_earlier_claim": "that the game writes PTHD, a container with magic 0x44485450 and version 1 rather than Detour's DNAV version 7, and therefore does not use dtCreateNavMeshData at all",
+  "what_is_still_true": "the magic and version are exactly as read. The PTHD container is real and the size arithmetic is right",
+  "what_was_wrong": "I concluded from the container format alone that no Recast was involved. The function calls inside FUN_1801e8de0 that I had not read show otherwise: it builds a heightfield, a compact heightfield, erodes walkable area, builds heightfield layers, and builds a tile layer per region. PTHD is the game's serialisation of the output of that pipeline, not a replacement for it"
+ },
+ "the_proof": {
+  "the_strings": "Engine.dll contains the Recast message table verbatim",
+  "build_stage_strings": [
+   "Out of memory when allocating heightfield!",
+   "Error creating heightfield!",
+   "Out of memory when allocating compact heightfield!",
+   "Error creating compact heightfield!",
+   "Error eroding walkable areas!",
+   "Out of memory when allocating heightfield layers!",
+   "Error building heightfield layers!",
+   "Error building tile layer!",
+   "Out of memory when allocating final tile buffer!"
+  ],
+  "recast_assertion_strings": [
+   "rcBuildCompactHeightfield: Heightfield has too many layers %d (max: %d)",
+   "rcBuildCompactHeightfield: Out of memory 'chf.cells' (%d)",
+   "rcBuildCompactHeightfield: Out of memory 'chf.areas' (%d)",
+   "rcBuildCompactHeightfield: Out of memory 'chf.spans' (%d)",
+   "erodeWalkableArea: Out of memory 'dist' (%d).",
+   "rcBuildHeightfieldLayers: Out of memory 'srcReg' (%d).",
+   "rcBuildHeightfieldLayers: Out of memory 'areas' (%d).",
+   "rcBuildHeightfieldLayers: Out of memory 'heights' (%d).",
+   "rcBuildHeightfieldLayers: Out of memory 'cons' (%d).",
+   "rcBuildHeightfieldLayers: Out of memory 'sweeps' (%d).",
+   "rcBuildHeightfieldLayers: Out of memory 'layers' (%d).",
+   "rcBuildHeightfieldLayers: Out of memory 'regs' (%d).",
+   "Region ID overflow."
+  ],
+  "why_that_is_conclusive": "those strings are not paraphrases. They are the literal assertion text compiled into Recast's rcBuildCompactHeightfield, erodeWalkableArea and rcBuildHeightfieldLayers. Finding them in Engine.dll means those exact functions are linked into the binary",
+  "the_call_sequence_in_code": "FUN_180270ff0 is called with a vertex count derived as byteSpan/0xC, which is twelve bytes per vertex, then FUN_1802714b0 builds heightfield layers, then per layer FUN_18026cae0 builds the tile layer with the error string Error building tile layer! on failure"
+ },
+ "the_recovered_pipeline": {
+  "step_1": "rasterise the engine's triangle geometry into an rcHeightfield. Twelve bytes per vertex confirms rcRasterizeTriangles input",
+  "step_2": "rcBuildCompactHeightfield, which the chf.cells, chf.areas and chf.spans messages belong to",
+  "step_3": "erodeWalkableArea, so the agent radius really is applied here rather than by Detour. My earlier note that Recast does the erosion and not Detour is confirmed",
+  "step_4": "rcBuildHeightfieldLayers",
+  "step_5": "per layer, build the tile polygon layer",
+  "step_6": "serialise the result into the PTHD container, then Detour queries it"
+ },
+ "what_this_changes_for_the_delivery": {
+  "route_one_is_the_faithful_route": "I offered route one as the pragmatic option and route two as the faithful one. That framing was backwards. Driving Recast and then Detour is what the game does, so route one is the faithful route",
+  "the_6x6_question_is_answered": "my hand built dtNavMeshCreateParams skipped Recast entirely, so the polygon soup I produced was never shaped the way Detour expects from that pipeline. That is consistent with passFilter being handed a null dtPoly",
+  "the_params_are_now_named": "cs and ch are the game's cellSize and cellHeight, walked as floats at this+0x18 and this+0x1c. walkableHeight, walkableClimb and walkableRadius are set through the same builder and are the Recast fields, not Detour ones"
+ },
+ "the_next_concrete_step": "build the tile with Recast in the same order: rcCreateHeightfield, rasterise the quads as triangles, rcBuildCompactHeightfield, erodeWalkableArea, rcBuildHeightfieldLayers, rcBuildPolyMesh, then hand the poly mesh to dtCreateNavMeshData. Recast sources are already on disk from the same download as Detour",
+ "artifacts": [
+  ".tooling/cellgen.txt",
+  "docs/reverse-client/r1-pthd-layout-decoded-20261118.json",
+  "docs/reverse-client/r1-detour-findings-20261118.json"
+ ]
+}

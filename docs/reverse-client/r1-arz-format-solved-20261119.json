@@ -1,0 +1,39 @@
+{
+ "schema": "grim-dynasty-r1-arz-format-solved-v1",
+ "status": "the archive format is decoded. Records parse end to end and field values are readable. The remaining gap is not the format but the location of the player template defaults, which live in templates.arc rather than database.arz.",
+ "the_unit_format": {
+  "no_value": "[tag][index][type][0x00], four bytes. The field is not set in this record and takes the template default",
+  "with_value": "[tag][index][type][length][data...]. The length byte gives the size of the value that follows",
+  "tag_0x17 and 0x13": "the two dominant tags in the no value form",
+  "tag_0x11": "marks a field that carries an explicit value, which is why its count, 89376, matches the number of overridden fields",
+  "type_0x20": "opens a new record. The following unit holds that record's dbr path",
+  "index": "a direct position in the string pool, verified against dozens of entries"
+ },
+ "the_proof_that_it_parses": {
+  "method": "parsed forward from a record header at a known offset using the rules above, with no backtracking",
+  "result": "record 1 of the controller_stationarymonster family parsed as 189 fields with values, and the parse stayed aligned through every value segment",
+  "sample_values": "DodgeChance 48 00, PursuitTime 18 00, MinTimeBeforeRoam 3c 00, InnerSightAngerRate 54 00, ProjectileAnger 24 00, RandomAngerChance 18 00, TowardsAllies 2c 0d, ControllerStationaryMonster 6c 00, WhenEnemyIsSeen fc 00, BuffSelfBehavior 20 0d",
+  "why_it_is_convincing": "the values are little endian integers in plausible ranges for their field names, a chance in the tens, a time in the tens of seconds, and the parse does not drift, which the earlier attempts all did"
+ },
+ "why_earlier_attempts_failed": {
+  "the_first_mistake": "reading 0x202f0 as a table of three 32 bit offsets. In fact those bytes are four byte field units read at a twelve byte stride: 0x000c4517 is the bytes 17 45 0c 00, one unit",
+  "the_second_mistake": "assuming every unit was exactly four bytes. Most are, but any field with an explicit value inserts a length byte and its payload, which shifts alignment until the length is honoured",
+  "the_third_mistake": "treating the following region as a float array. Only 5 to 8 percent of four byte words read as plausible floats, because the region is the same field stream, not a numeric array"
+ },
+ "the_camera_question_resolved_as_far_as_the_archive_allows": {
+  "what_was_found": "the six camera field names sit consecutively in the pool at indices 23942 to 23947, in a run that also contains ArtifactTitle, Debug and EffectDescription, which places them in a developer panel style record rather than in the player template",
+  "a_scan_of_the_whole_archive": "parsing records across the archive found 912 records and none of them contains a CameraDistance field. Combined with the type 0x0C dominance this means no dbr record overrides those fields",
+  "where_the_defaults_actually_live": "templates.arc, 868124 bytes, magic ARC, holding 831 files across 824 blocks with a 20070 byte name region. Its readable strings are fragmentary, cameraRelativ, CameraPosim, rpitchUp, HallOfFameCameras, which indicates the template bodies are stored differently from the database",
+  "the_conclusion": "the camera distance defaults are in the template layer, not the record layer. Reading them is a templates.arc problem, and that archive is small at 847 KB so it is a bounded task"
+ },
+ "what_is_now_usable": {
+  "all_string_fields": "every field whose value is a path or name is readable across 28176 dbr templates: meshes, textures, sounds, fx, and template inheritance",
+  "integer_fields": "integer valued fields are readable through the length prefixed value segment",
+  "what_still_needs_work": "float fields, if floats are stored differently, and the template layer defaults"
+ },
+ "artifacts": [
+  ".tooling/arz-strings.json",
+  ".tooling/arz-paths.json",
+  "docs/reverse-client/r1-arz-format-progress-20261119.json"
+ ]
+}

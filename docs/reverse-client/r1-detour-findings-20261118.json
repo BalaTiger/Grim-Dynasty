@@ -1,0 +1,46 @@
+{
+ "schema": "grim-dynasty-r1-detour-findings-v1",
+ "status": "three concrete findings from following option A, two of them proven by controlled experiment and one by decompilation. One problem remains open and is stated as such rather than papered over.",
+ "finding_one_proven_the_game_does_not_use_detours_navmesh_format": {
+  "evidence": "NavManager::CreateNavigationData 0x180151300 is an 8 byte thunk that jumps to FUN_1801e8de0. Late in that function it allocates a buffer, writes *puVar11 = 0x44485450 and puVar11[1] = 1, then appends length prefixed blocks",
+  "0x44485450": "little endian PTHD",
+  "why_it_matters": "standard Detour declares DT_NAVMESH_MAGIC as DNAV and DT_NAVMESH_VERSION as 7. The game's container is PTHD at version 1, so it is not a dtNavMeshData blob. The game serialises its own structures and drives Detour only for queries",
+  "the_size_formula": "uVar14 = *param_9 + uVar14 * 4 + 0x18, an 0x18 byte header then four bytes of count per block then the blocks",
+  "consequence": "mirroring the game means filling its structures, not calling dtCreateNavMeshData. Calling dtCreateNavMeshData is a different, also valid, route, but it is not what the game does"
+ },
+ "finding_two_proven_vertices_must_be_offsets_from_bmin": {
+  "method": "three controlled cases, same 3x3 grid, same code path, only the coordinate convention changed",
+  "case_a": "origin (0,0), absolute coordinates: corridor 2, 3 waypoints, correct",
+  "case_b": "origin (-5,-5), absolute coordinates: corridor 1, 1 waypoint, every query snapped to the same polygon, wrong",
+  "case_c": "origin (-5,-5), offset coordinates: corridor 2, 3 waypoints, correct",
+  "the_mechanism": "dtNavMeshCreateParams::verts is unsigned short. A negative absolute coordinate wraps, so -5 stores as 65531 and the polygon lands outside the tile. The builder then produces geometry that does not match bmin and bmax",
+  "why_this_mattered": "the working probe used origin (0,0) where offsets and absolute coordinates are identical, which is why it never exposed this. Every subsequent attempt used a negative origin and inherited the bug without it being visible in any single run"
+ },
+ "finding_three_pinpointed_the_null_polygon": {
+  "method": "building at -O0 kept the assertion that -O2 discarded, which printed the exact frame",
+  "the_message": "panic, member access within null pointer of type const dtPoly, at DetourNavMeshQuery.cpp:91 in dtQueryFilter::passFilter",
+  "the_line": "return (poly->flags & m_includeFlags) != 0 && (poly->flags & m_excludeFlags) == 0;",
+  "what_it_means": "Detour resolved a polygon reference to nothing, so the filter was handed a null poly. That is a data problem upstream of the filter, not a filter problem",
+  "a_related_observation": "dtNavMeshParams::maxPolys affects reference encoding. Raising it from cellCount to cellCount*4+64 moved the returned refs from 129 and 133 to 1025 and 1029, so the field is not merely a hint; the arrays it sizes are load bearing"
+ },
+ "what_is_still_open": {
+  "the_remaining_failure": "with offset coordinates and negative origins, a 3x3 grid builds and routes correctly while 4x4 and larger still fault inside dtCreateNavMeshData or in the first query",
+  "why_i_stopped": "the failure is inside Detour's builder rather than in my parameter assembly, since the parameters printed at the failure point are self consistent: verts 25, polys 16, polysArray 80, bmin and bmax enclosing the grid. Diagnosing further needs either a debugger attached to the build or stepping into the builder, which is a different kind of work from parameter adjustment and I have been doing too much of the latter",
+  "the_two_routes_forward": {
+   "route_one": "stop hand building dtNavMeshCreateParams and drive Recast instead: rasterise the walkable quads into an rcHeightfield, build a compact heightfield and contours, then rcBuildPolyMesh and hand that to dtCreateNavMeshData. That is the supported pipeline and it is what the parameters are designed to receive",
+   "route_two": "be faithful to the game: serialise the navmesh the way PTHD does, which means writing dtMeshTile headers, dtPoly arrays and BV nodes directly. More work, and it is the only route that matches what ships"
+  }
+ },
+ "what_definitely_stands": {
+  "detour_compiles_here": "zig c++ builds all 7 Detour sources without Visual Studio, MSVC or MinGW. Recast was never needed for the query side",
+  "detour_runs_here": "detour_probe.exe returns DT_SUCCESS at every step and produces a 3 polygon corridor with 3 waypoints, 20 times out of 20",
+  "the_algorithm_matches": "findNearestPoly, findPath with maxPath 0x400 and findStraightPath with maxStraight 0x800 are the game's calls, and Detour's answers have the same shape as my A* plus string pull, including the corner pulled around blocked cells"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-pthd-not-detour-format-20261118.json",
+  "docs/reverse-client/r1-detour-integration-status-20261118.json",
+  ".tooling/detour_coord_test.cpp",
+  ".tooling/detour_probe.cpp",
+  ".tooling/recast/build/detour.lib"
+ ]
+}

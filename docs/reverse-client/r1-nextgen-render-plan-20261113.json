@@ -1,0 +1,96 @@
+{
+ "schema": "grim-dynasty-r1-nextgen-render-plan-v1",
+ "status": "groundwork only, deliberately not integrated. The design is anchored to the game's own shader constants rather than to generic modern defaults, and the reason the comparison cannot be shown yet is stated as a single concrete precondition.",
+ "why_not_integrated": {
+  "the_requested_deliverable": "a small scene comparing the original game pipeline against an improved one",
+  "what_exists": "my rasteriser drawing the game's geometry, camera, skeleton and textures",
+  "what_does_not_exist": "a frame produced by the game's own renderer",
+  "why_that_blocks_it": "labelling my rasteriser as the original pipeline would be a false claim. Everything else the comparison needs is recovered, so this one gap is the whole blocker",
+  "the_decision": "the groundwork module .tooling/r1-nextgen-render-groundwork.py is written, runnable, and imported by nothing"
+ },
+ "what_the_original_model_actually_is": {
+  "source": "the terrain shader constant table names its own inputs, so this is read rather than assumed",
+  "material": [
+   "diffuseColor",
+   "innerColor",
+   "bottomColor",
+   "opacity",
+   "alphaMaskFactor",
+   "meshHeight",
+   "orientVertically"
+  ],
+  "lighting": [
+   "groundAmbientColor",
+   "skyAmbientColor",
+   "lightColor",
+   "lightPosition",
+   "lightMaxDistance",
+   "lightShadowIntensity"
+  ],
+  "textures": [
+   "baseSampler",
+   "bumpSampler",
+   "opacitySampler",
+   "shadowSampler0 through shadowSampler3"
+  ],
+  "shadows": [
+   "cameraToShadowMatrix",
+   "shadowBias",
+   "shadowBluriness"
+  ],
+  "the_key_absence": "there is no metallic and no roughness term anywhere in that list",
+  "therefore": "lighting is one directional light with a distance falloff, a two colour ground and sky ambient, and four shadow samplers, over a per pixel layer blend driven by opacitySampler. It is a diffuse dominant forward model",
+  "consequence_for_the_plan": "a PBR path is a replacement of the BRDF and the light loop, not a reparameterisation of what is already there. Any metallic or roughness value is an authored choice and must be labelled as one, never as a recovery"
+ },
+ "the_features_and_what_each_actually_requires": {
+  "pbr": {
+   "what_it_replaces": "the diffuse dominant term with cook torrance plus a fresnel term",
+   "groundwork_in_place": "PbrMaterial, f0_from, d_ggx, g_smith, fresnel_schlick and evaluate_direct, so the BRDF is written and testable independently of any pipeline",
+   "honest_caveat": "base colour comes from diffuseColor and emissive presence from the glow map, but metallic and roughness are authored because the game has neither"
+  },
+  "deferred": {
+   "g_buffer": [
+    "RT0 RGBA8 base color rgb plus metallic",
+    "RT1 RGBA16F octahedral normal xy plus roughness and occlusion",
+    "RT2 RGBA8 emissive rgb plus material id",
+    "RT3 R32F depth shared with lighting",
+    "RT4 RG16F motion vectors"
+   ],
+   "why_each_channel_is_justified": "every channel maps to an input the game already supplies. A channel that had to be invented would mean the improvement could not be attributed to the game's data",
+   "the_reason_deferred_helps_here": "the game blends terrain layers per pixel through opacitySampler and samples four shadow maps, which is exactly the kind of many light, many sample work that a deferred pass amortises"
+  },
+  "dlss": {
+   "inputs": [
+    "jittered low resolution colour",
+    "render resolution depth without jitter",
+    "per pixel motion vectors from current and previous view projection applied to world position",
+    "the frame's jitter offset fed back",
+    "exposure if the path uses auto exposure"
+   ],
+   "the_easy_mistake": "motion vectors derived from camera movement alone. With skinning in play that smears a swinging arm, and it is subtle enough to ship unnoticed",
+   "status": "no SDK is wired in, and none is needed until a real frame exists to compare against"
+  },
+  "ray_traced_reflections": {
+   "scope": "restricted to high specular surfaces only",
+   "eligibility_rule": "reflection_eligible requires either metallic above 0.5 or roughness at or below 0.35, and a normal map present",
+   "why_restricted": "the game has no roughness channel, so tracing everywhere would spend the cost on flat diffuse terrain that cannot show the effect",
+   "expected_candidates_in_this_game": "water, polished metal on armour and weapons, wet stone"
+  }
+ },
+ "the_comparison_scene_requirements": {
+  "must_hold_fixed": [
+   "geometry triangles from the game's assets",
+   "the recovered WorldCamera parameters, distance, yaw, pitch, FOV pi over 3, near 1.0, far 100.0",
+   "textures decoded by the game's own .tex decoder",
+   "lightColor, lightPosition, lightMaxDistance and the ground and sky ambient colours",
+   "identical output resolution so any sharpness difference is not resolution"
+  ],
+  "the_blocked_part": "the left panel must be a frame from the game's renderer",
+  "what_that_needs": "a capture from the running game's own render path, which has never been done in this project. The earlier finding stands: attaching a debugger makes the client exit, and the IFEO route left an undeletable registry key and broke launch, so the capture has to come from a different mechanism"
+ },
+ "ghidra_progress": "Ghidra 12.2 downloaded to E:\\tools, 528 MB and still arriving at the time of writing. Once extracted and GHIDRA_INSTALL_DIR is set, rea setup should move the REA provider from missing_analysis_engine to healthy, which unblocks the cross reference lookup for the navigation data source",
+ "artifacts": [
+  ".tooling/r1-nextgen-render-groundwork.py",
+  "docs/reverse-client/r1-terrain-shader-asset-20261113.json"
+ ]
+}

@@ -1,0 +1,50 @@
+{
+ "schema": "grim-dynasty-r1-three-steps-result-v1",
+ "status": "all three steps were executed in order. Step one and two are complete and recorded. Step three produced a working Recast to Detour pipeline that returns correct paths, but it succeeds only intermittently on identical input, and that instability is not resolved.",
+ "step_one_payload_layout_complete": {
+  "the_block_encoding": "each block is a u32 size followed by that many bytes of geometry, with no padding. puVar14 is an undefined4 pointer and puVar14+1 therefore advances four bytes",
+  "the_total": "total = accumulated geometry + entryCount * 4, where the four bytes per entry are the size prefix, matching the container header arithmetic",
+  "the_per_cell_record": "0x58 bytes per cell in the working list at this+0x2c, each entry a pointer plus a u32 size",
+  "the_generator": "FUN_1801e7f10 emits one block per cell it decides is present. It returns 1 for produced, 9 for nothing there, 7 for allocation failure",
+  "the_cell_probe": "each cell is probed as a box around its centre, with the height range expanded by ten units on each side: heightMid = ((maxY + 10) - (minY - 10)) * 0.5",
+  "the_subcell_sampling": "inside the cell the generator walks subcells at this+0x18 and this+0x1c and calls FUN_18027d2c0 per sample, so the payload resolution is finer than the cell"
+ },
+ "step_two_conversion_point_complete": {
+  "the_function": "FUN_18026cae0 builds a tile from the polygon mesh",
+  "what_it_does": "allocates a header plus vertex block sized nvertsVariadic + 0x38, copies four 8 byte groups and five 4 byte fields from the polygon mesh, allocates nvp*polyCount*3 bytes, copies polys then per face data then areas into three consecutive runs, then calls a virtual with (self, thatBuffer, nvp*3, header+0x38, nverts, &size)",
+  "the_header_size": "0x38, that is 56 bytes, which is the game's own tile header and not Detour's dtMeshHeader",
+  "the_return_codes": "0x80000004 on failure, which is DT_FAILURE or DT_WRONG_MAGIC, and 0x40000000 on success, which is DT_SUCCESS. So the function returns real Detour status even though the container around it is the game's own",
+  "the_correction_this_produced": "my earlier claim that the game never calls dtCreateNavMeshData was wrong. Engine.dll contains Recast's literal assertion strings, including rcBuildCompactHeightfield and erodeWalkableArea and rcBuildHeightfieldLayers messages, so the shipped path really is Recast then Detour"
+ },
+ "step_three_pipeline_built": {
+  "the_program": ".tooling/recast_cli.cpp",
+  "the_order": "rcCreateHeightfield, rcRasterizeTriangles over one quad per cell, rcMarkWalkableTriangles, rcBuildCompactHeightfield, optional rcErodeWalkableArea, rcBuildLayerRegions, rcBuildContours, rcBuildPolyMesh, then dtCreateNavMeshData, then the three Detour queries",
+  "the_result_when_it_works": "on the 106 cell plate with two carved boxes, a query from (-3,-3) to (3,3) returns corridor 9 and four waypoints: (-3.00,-3.00), (0.00,-2.00), (1.00,3.00), (3.00,3.00). Those are real straight path waypoints bending around the two boxes, which is exactly the behaviour the game shows",
+  "the_stage_counts_that_confirm_the_chain": "hf 11x11 spans 106, chf spanCount 89, contours nconts 4, poly mesh 36 verts and 27 polys"
+ },
+ "the_open_problem": {
+  "the_symptom": "on identical input the same binary succeeds about four times in fifteen. When it fails, chf spanCount comes out 6 instead of 89 and no contours are produced",
+  "what_that_rules_out": "it is not a parameter preference. Compaction keeping 6 spans in most runs and 89 in a few, with the same file and the same arguments, is uninitialised or edge case behaviour",
+  "what_i_changed_chasing_it": [
+   "pinned Recast's allocator with rcAllocSetCustom to malloc and free, which did not change the ratio",
+   "raised the heightfield range from 2 samples to 8 so the walkableHeight test was not exactly on the boundary",
+   "changed walkableClimb from 0 to 1, which moved the success rate from one in fifteen to four in fifteen, so it matters but is not the whole cause",
+   "reversed the triangle winding after finding that the wrong winding marked every triangle unwalkable through rcMarkWalkableTriangles, which had been producing verts 0 and polys 0",
+   "set polygon flags and areas after rcBuildPolyMesh, because rcBuildPolyMesh leaves them zero and dtQueryFilter::passFilter tests poly->flags against the include flags, so a zero flag rejects every polygon"
+  ],
+  "what_i_have_not_done": "run the pipeline under a debugger or with sanitizers. That is the next step and it is the only sensible one; further parameter changes would be guessing",
+  "the_optimisation_observation": "at -O0 the pipeline succeeds and at -O1 it fails consistently, which points at undefined behaviour in the compiled Recast sources rather than in my driver code. That is a strong lead for whoever picks this up"
+ },
+ "what_stands_now": {
+  "the_faithful_route_is_recast_then_detour": "not the hand built params I was using, and not a bespoke PTHD writer",
+  "the_container_header_is_known": "PTHD, version 1, four grid bounds at 0x08 through 0x14, payload from 0x18",
+  "the_tile_header_is_known": "0x38 bytes, then the geometry, then four bytes per face",
+  "the_query_side_is_exactly_recovered": "findNearestPoly, findPath with 0x400, findStraightPath with 0x800"
+ },
+ "artifacts": [
+  ".tooling/recast_cli.cpp",
+  ".tooling/recast_cli.exe",
+  "docs/reverse-client/r1-recast-pipeline-confirmed-20261118.json",
+  "docs/reverse-client/r1-pthd-layout-decoded-20261118.json"
+ ]
+}

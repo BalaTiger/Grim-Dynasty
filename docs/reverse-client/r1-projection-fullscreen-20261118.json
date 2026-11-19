@@ -1,0 +1,33 @@
+{
+ "schema": "grim-dynasty-r1-projection-fullscreen-v1",
+ "status": "the projection convention is decoded from Camera::Project and it confirms the one already in use: vertical FOV fixed, horizontal derived from the viewport aspect. Full screen is only a display mode bit and changes nothing about the projection.",
+ "the_projection_maths": {
+  "source": "GAME::Camera::Project 0x180044c20, taking (this, Vec3 const&, Viewport const&)",
+  "fov_field": "camera+0x34 holds the field of view, and the code takes tanf(fov * 0.5)",
+  "vertical": "the vertical axis divides by tan(fov/2) alone",
+  "horizontal": "the horizontal axis divides by (W/H) * tan(fov/2), where W and H come from the Viewport struct at +8 and +0xc",
+  "viewport_scale": "the results are then scaled by 2/viewportWidth at camera+0x38 and 2/viewportHeight at camera+0x3c",
+  "final_mapping": "screen x = (0.5 - ndc * 0.5) * W",
+  "what_that_proves": "the FOV is vertical, because only the horizontal axis is divided by the aspect ratio. A horizontal FOV would be the other way round"
+ },
+ "the_aspect_field": {
+  "GetCameraAspect 0x180044a00": "returns the float stored at camera+0x48",
+  "SetCameraAspect 0x180044a10": "writes it",
+  "what_it_is": "a cached copy. The projection itself reads the live viewport dimensions, so the cache cannot drift from the real window size at draw time"
+ },
+ "full_screen_is_a_mode_bit": {
+  "IsFullscreen 0x180092e40": "returns byte at engine+0x74 AND 1. A single flag",
+  "SetResolution 0x1800941d0": "stores width at engine+0x64 and height at engine+0x68, early returns if both are unchanged, then calls a backend virtual at vtable+0x3e0 passing engine+0x60",
+  "GetSupportedDisplayModes 0x180091880": "enumerates the modes",
+  "what_it_means": "switching to full screen or changing resolution never touches the camera. It changes the surface size and the backend is notified. The camera picks the new dimensions up through the viewport on the next projection"
+ },
+ "so_what_the_demo_needs": {
+  "already_correct": "the demo's focal length is (height/2)/tan(FOVy/2) and it offsets by width/2 and height/2, which is exactly the vertical FOV convention recovered above, so arbitrary aspect ratios already project correctly",
+  "what_was_actually_missing": "the window was fixed at 1000x700 and the frame buffer, depth buffer and canvas were all sized from those constants at import time. Any other size would have projected with the old numbers",
+  "the_work": "make the size a runtime quantity: query the screen, create the window full screen, re-derive the buffers on resize, and keep the camera reading the live size",
+  "what_must_not_change": "FOVy stays at pi/3 (recovered from Camera::Camera 0x448e0 writing +0x34) and the camera distance and pitch stay at 15 and 40 degrees, so widening the aspect widens the horizontal field of view and shows more world, which is what the shipped game does"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-camera-resolved-20261030.json"
+ ]
+}

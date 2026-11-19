@@ -1,0 +1,39 @@
+{
+ "schema": "grim-dynasty-r1-arz-format-progress-v1",
+ "status": "substantial structural progress with one open question. The container splits into three regions, the field reference stream and the string pool are decoded and readable, and the string pool yields all 83004 strings including every dbr path and every field name. The numeric values of individual dbr fields are still not decoded.",
+ "the_three_regions": {
+  "field_reference_stream": "0x000202f0 to 0x0044fbe3, 50030226 bytes of fixed four byte units of the form [tag][index][type][0x00]",
+  "middle_region": "0x0044fbe3 to 0x03406275, 50030226 bytes, same tag stream shape but aligned differently: only about 30 percent of four byte words end in 0x00 against 98.7 percent in the leading stretch",
+  "string_pool": "0x03406275 to 0x037d1948, 3978963 bytes, plain length prefixed strings, no compression"
+ },
+ "the_string_pool_is_fully_decoded": {
+  "format": "[uint32 length][ascii bytes] repeated, no compression",
+  "count": 83004,
+  "contents": "34674 records/...dbr paths, 508 database/templates/...tpl paths, and every dbr field name together with string valued field values",
+  "structure_observed": "entries are interleaved field name and value pairs. For example pool index 15704 is database/templates/player.tpl, 15705 is acceleratedLifeRegenPercent, 15706 is records/sounds/items/weaponattacks/spak_unarmed_impact.dbr, 15707 is cooldownResetFx, 15708 is records/fx/ui/skillcooldownreset_fx01.dbr. Name followed by the string value where the field is a string",
+  "artifact": ".tooling/arz-strings.json and .tooling/arz-paths.json"
+ },
+ "the_field_reference_stream": {
+  "unit_form": "[tag][index][type][0x00], four bytes, verified at 98.7 percent across 15071 sampled units in the leading region",
+  "tag_values": "0x17 and 0x13 are the two dominant tags and both carry an index and a type",
+  "index_semantics": "the index is a direct position in the string pool. Checked against real entries: tag 0x17 index 250 resolves to records/controllers/enemy/controller_harvestman01.dbr, index 1 to templateName, index 2 to database/templates/controllerstationarymonster.tpl, index 47 to WanderDistance, index 17 to DodgeChance",
+  "type_semantics": "type 0x0C appears on 94 percent of units and carries no value: those fields are unset and take the template default. Type 0x18 covers 1.8 percent and also carries no value. The remaining type values are where explicit values live",
+  "record_boundary": "a unit with type 0x20 appears to open a new record, followed by the record's dbr path",
+  "what_this_proves": "the archive stores only fields that differ from their template default, which is why the unset type dominates. That is a real structural finding, not an artefact"
+ },
+ "the_open_question": {
+  "what_is_missing": "the width and encoding of the value that follows a unit whose type is neither 0x0C nor 0x18",
+  "what_was_tried_and_failed": "a width calibration by consistency, testing every width from 0 to 8 against the rule that a unit is followed by a 0x00 terminator, produced no consistent answer: only type 0x0C reached 100 percent at width 0, and every other type fell below 60 percent at all widths. Treating the following region as a plain float array gave only 5 to 8 percent plausible values, so it is not a float array either",
+  "why_it_is_hard": "tag bytes 0x13 and 0x17 also occur inside numeric payloads, so a value cannot be distinguished from the next unit by byte content alone. A length or offset table is needed and has not been located",
+  "what_is_not_true": "the earlier reading of the header triple at 0x202f0 as a block table of three offsets was wrong. Those triples are four byte units read at a twelve byte stride: 0x000c4517 is the little endian bytes 17 45 0c 00, which is exactly one field reference unit"
+ },
+ "the_values_that_can_be_read_today": {
+  "camera_distance": "not yet. CameraDistanceDefault, CameraDistanceMax and CameraDistanceMin appear in the pool as field names with type 0x0C in the records observed so far, which would mean the player template does not override them and the engine defaults apply. That is a lead, not a number",
+  "string_fields": "every field whose value is a resource path or a name is readable now, which covers meshes, textures, sounds, fx, textures and template names across all 28176 dbr templates"
+ },
+ "artifacts": [
+  ".tooling/arz-strings.json",
+  ".tooling/arz-paths.json",
+  "docs/reverse-client/r1-arz-inventory-20261119.json"
+ ]
+}

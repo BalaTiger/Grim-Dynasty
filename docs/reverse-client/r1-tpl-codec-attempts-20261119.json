@@ -1,0 +1,41 @@
+{
+ "schema": "grim-dynasty-r1-tpl-codec-attempts-v1",
+ "status": "the template body codec resisted seven distinct hypotheses in this session. Each was tested against a concrete prediction and each failed in a specific, recorded way. The block table is solid; the codec is not.",
+ "what_is_solid": {
+  "block_entries": "three uint32 per block: file offset, byte length, and a third value",
+  "offset_column_is_proven": "sorted by the offset column it increases on all 823 transitions, and offset plus the second column equals the next block's offset for 761 of 823 gaps",
+  "the_data_region_is_not_plain_text": "block 0 is 54.0 percent printable and the whole data region 46.7 percent, so it is neither clean text nor clean binary",
+  "the_third_column_is_not_an_offset": "it increases on only 405 of 823 transitions, so it is a size or a hash rather than a position"
+ },
+ "the_hypotheses_that_failed": {
+  "zlib": "rejected at wbits 15, -15, 31 and 47 with incorrect header, and via decompressobj at 15 and -15",
+  "lz4_frame": "no frame magic",
+  "hand_written_lz77_two_variants": "output length came out equal to input length, so no expansion occurred",
+  "length_prefixed_literal_only": "produced 753 bytes against a stated 5303 and overran the 767 byte input at 908, while dropping characters: Header1 became Heder1 and Avalu became Aval",
+  "brute_force_over_skip_control_threshold_operand_width_and_length_base": "no combination landed within eight bytes of 5303",
+  "byte_wise_escapes_treating_any_byte_below_0x20_as_control": "swallowed Gr from Group because 0x08 was taken as a control byte, and produced hundreds of spurious references with operand zero",
+  "references_pointing_into_the_arz_string_pool": "the token Group, system and list do not exist anywhere in the 83004 entry pool, so these are template keywords rather than pool references"
+ },
+ "what_the_stream_actually_looks_like": {
+  "opening": "f1 08 then exactly the eight bytes of Group\\r\\n{. The count 08 matches the payload length exactly, and so does a following 0d matching the thirteen bytes of \\n\\tname = \\\"All ",
+  "where_it_breaks": "after those two clean runs the third run of 32 bytes contains 17 00 81 and 16 00 a1 embedded in text, so either the length is not 32 or those three byte groups are tokens",
+  "the_recurring_token_shape": "three byte groups led by 0x17, 0x16, 0x13, 0x11, 0x14, 0x15 or 0x0f appear throughout, always followed by two bytes",
+  "the_complication": "0x00 is extremely frequent and behaves as a string terminator inside runs, so a control byte rule that treats every value below 0x20 as an operator also swallows 0x00 and 0x08 and destroys the text"
+ },
+ "what_would_settle_it": {
+  "a_reference_implementation": "an existing open source arc reader for this engine would settle the codec in minutes. I have not used one and will not claim one exists without checking",
+  "ground_truth_text": "a template whose plain text output is known independently, for example a template shipped in the game as loose text, would let one solve the codec by matching",
+  "a_second_engine": "the code that writes these streams lives in Engine.dll. Finding the writer and decompiling it gives the format directly, and that is the strongest remaining route since every black box test has failed"
+ },
+ "the_time_estimate_after_these_failures": {
+  "optimistic": "30 to 60 minutes, if the writer function in Engine.dll is located quickly and decompiles into a readable loop",
+  "realistic": "2 to 4 hours, allowing for several iterations to reconcile the decompiled loop against the known block boundaries and the 08 and 0d length matches",
+  "pessimistic": "beyond that, if the writer is inlined or the format is spread across several functions",
+  "why_the_estimate_changed": "the first estimate assumed the format was one of a few standard LZ variants. Seven hypotheses have now been eliminated, so the work is no longer identification but locating the code that produced it"
+ },
+ "recommendation": "stop black box testing and find the writer in Engine.dll. The binary to read has already been identified and the tooling for reading it is already in place",
+ "artifacts": [
+  "docs/reverse-client/r1-templates-arc-status-20261119.json",
+  "docs/reverse-client/r1-arz-format-solved-20261119.json"
+ ]
+}

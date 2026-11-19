@@ -1,0 +1,44 @@
+{
+ "schema": "grim-dynasty-r1-anim-frame-layout-solved-v1",
+ "status": "the animation frame layout is decoded from the runtime sampler, which settles both the T pose bug and the field question. One frame is 56 bytes and the quaternion sits at plus 0x0c, not at plus 0.",
+ "the_function_chain": {
+  "GetPose 0x975a0": "converts milliseconds to frames: GetFramePose(this, pose, fps * time_ms * 0.001, loop), reading fps at this+0xcc",
+  "GetFramePose 0x97600": "loops over the bone objects in [this+0xb0, this+0xb8), calls the sampler into a 128 byte buffer for each, then stores it into the pose by bone name at +8",
+  "the_sampler 0x180095800": "the one that actually reads a frame. It indexes the frame array at bone+0x38 with a stride of 0x38 and interpolates",
+  "GetBoneCoords 0x976e0": "returns last frame position minus first frame position, which is a bone's total travel over the clip. It also confirms the 0xe float per frame stride by indexing with lVar*0xe"
+ },
+ "the_frame_layout_56_bytes": {
+  "+0x00": "position X",
+  "+0x04": "position Y",
+  "+0x08": "position Z",
+  "+0x0c": "quaternion, 16 bytes, interpolated through a slerp helper at 0x180095010",
+  "+0x1c": "scale X",
+  "+0x20": "scale Y",
+  "+0x24": "scale Z",
+  "+0x28": "second quaternion, 16 bytes",
+  "note": "this is exactly the AffineParts layout recovered in stage two: translation, quaternion A, scale, quaternion B. The file record and the runtime record agree"
+ },
+ "what_was_wrong_before": {
+  "wrong_stride": "stage two used 28 bytes per frame. The sampler indexes with a stride of 0x38, which is 56 bytes, and the measured block geometry agrees: 1415 bytes for 25 frames is 11 name bytes plus 4 plus 25 times 56",
+  "wrong_field": "I read the frame as a quaternion at plus 0, which made its components look like a weird axis vector. Position actually lives at plus 0 to plus 8, and the quaternion at plus 0x0c. That single offset error is what produced both the T pose and the confusion about the field semantics",
+  "the_silent_failure": "s2.load_pairs had its scan start hardcoded at 5708 from tuning against idle.anm, so it returned zero tracks for hero01_run.anm and every bone fell back to its bind rotation without any warning"
+ },
+ "the_correct_reading_verified": {
+  "hero01_run Target_CTRL": "frame 0 position (0,0,0), frame 1 (0.0002,-0.318,0), frame 5 (0.0009,-1.590,0). The Y axis advances by a constant 0.318 per frame, and 5 times 0.318 equals 1.590, so the ramp is exact",
+  "hero01_idle Target_CTRL": "every sampled frame has position (0,0,0), which is the control case confirming that a flat ramp means no motion",
+  "quaternions": "unit length and identity in the root block as expected, scale is exactly (1,1,1)"
+ },
+ "the_speed_conclusion_survives_but_its_wording_changes": {
+  "the_number": "0.318019 per frame at 30 fps is 9.5406 world units per second for hero01_run, unchanged",
+  "the_wording": "it is the root bone's Y position ramp, not a component of a quaternion. The arithmetic is the same, so the number stands, but the earlier description was wrong and is corrected here"
+ },
+ "what_this_means_for_the_delivery": {
+  "the_t_pose_is_explained_and_fixable": "read frames at 56 byte stride with the quaternion at plus 0x0c and the pose machinery will animate",
+  "the_camera_follow_bug_remains": "that one is separate. Translating the figure back to the origin each frame cancels the travel, so even a correct animation would look like turning in place on a featureless ground. The fix is a fixed camera with the figure crossing the frame, or a ground with visible features"
+ },
+ "honest_position": "the frame layout is now decoded from the code that reads it rather than inferred from bytes, and the two observed symptoms both trace to concrete mistakes. The idle pose from stage two was produced with the wrong stride and the wrong quaternion offset, so it should be re rendered with this layout before it is called correct",
+ "artifacts": [
+  "docs/reverse-client/r1-tpose-diagnosis-20261116.json",
+  "docs/reverse-client/r1-speed-solved-20261116.json"
+ ]
+}

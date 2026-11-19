@@ -1,0 +1,33 @@
+{
+ "schema": "grim-dynasty-r1-d3d11-step1-window-v1",
+ "status": "step one of the GPU renderer works: a Win32 window with a D3D11 flip-model swapchain clears and presents at 60 fps in full screen at 2560x1440, with almost no CPU time. This replaces the CPU software rasteriser as the intended rendering path.",
+ "what_was_built": {
+  "file": ".tooling/d3d_window.c",
+  "build": "zig cc -O2 -o d3d_window.exe d3d_window.c -ld3d11 -ldxgi -luser32 -lgdi32, using Zig's bundled MinGW-w64 headers so no Windows SDK and no Visual Studio are required",
+  "device": "D3D11CreateDevice with D3D_DRIVER_TYPE_HARDWARE, requesting D3D_FEATURE_LEVEL_11_0, which is the level the shipped Convert* helpers target",
+  "adapter": "NVIDIA GeForce RTX 5060, 7896 MB dedicated video memory, feature level 0xb000",
+  "swapchain": "IDXGIFactory2::CreateSwapChainForHwnd with DXGI_SWAP_EFFECT_FLIP_DISCARD, two buffers, DXGI_FORMAT_B8G8R8A8_UNORM, and MakeWindowAssociation with DXGI_MWA_NO_ALT_ENTER so mode switching stays under our control",
+  "resize": "WM_SIZE releases the render target view, calls ResizeBuffers, and the next frame rebuilds the view. Doing it in the other order returns DXGI_ERROR_INVALID_CALL",
+  "fullscreen": "created as WS_POPUP at the desktop resolution, which matches how GraphicsEngine::SetResolution 0x1800941d0 only changes the surface size and notifies the backend rather than touching the camera. F11 toggles windowed mode so the resize path is exercised"
+ },
+ "the_measurements": {
+  "windowed_1280x720": "60.0 fps, client area exactly 1280x720, 0.6 s CPU over the sample",
+  "fullscreen_2560x1440": "60.0 fps, 0.3 s CPU, which is vsync pacing and essentially no work",
+  "the_comparison_that_matters": "the CPU software rasteriser managed 16.6 fps at 2560x1440 with all twenty cores busy. Here the pixel count is unchanged and the frame rate is at the display limit with the CPU idle, because the fill is happening on the GPU"
+ },
+ "why_this_validates_the_route": {
+  "the_pipeline": "device creation, swapchain, render target, clear, present and teardown all work, and a slow colour cycle makes a frozen loop impossible to mistake for a working one",
+  "what_is_deliberately_absent": "no shaders and no geometry yet. A black screen at this stage would be a window or swapchain fault, and a working clear proves that layer independently before any pipeline state is added",
+  "the_next_layer_is_isolated": "vertex buffers, constant buffers, HLSL and draw calls can now be added knowing the presentation path is sound"
+ },
+ "what_is_next": {
+  "step_two": "a terrain draw: vertex buffer from the recovered quads, a constant buffer with camera matrices, and an HLSL pair sampling the shipped rock_slate texture. The recovered Terrain shader constants name the uniforms that belong in that constant buffer: baseSampler, diffuseColor, groundAmbientColor, skyAmbientColor, lightColor, lightPosition, objectToWorldMatrix, objectToRegionMatrix, objectToScreenMatrix, normalMatrix, cameraOrigin",
+  "step_three": "the character draw: the 76 byte vertex layout already decoded, 56 bone matrices in a constant buffer, skinned in the vertex shader",
+  "what_stays_in_python": "click handling, drag repathing, Detour path queries, the animation slot state machine and the action queue. Only the rendering moves"
+ },
+ "artifacts": [
+  ".tooling/d3d_window.c",
+  ".tooling/d3d_window.exe",
+  "docs/reverse-client/r1-d3d11-feasible-20261118.json"
+ ]
+}

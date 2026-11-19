@@ -1,0 +1,41 @@
+{
+ "schema": "grim-dynasty-r1-click-drag-nav-v1",
+ "status": "click and drag navigation is wired back into the window, and the test obstacles are drawn with a real cliff mesh from the shipped terrain art. Both were verified by driving the input mapping from outside and watching the character respond.",
+ "the_input_split": {
+  "renderer_owns_geometry": "the window is the only place a mouse position can be turned into a world point, because the renderer already holds the view projection for that frame",
+  "python_owns_meaning": "the driver decides what a goal means, applies the dead zone, queries Detour and walks the route",
+  "the_channel": "a second named shared mapping Local\\GrimDawnR1Input carrying world x, world z, a kind field and a sequence number. The sequence lets the driver tell a new gesture from a repeat",
+  "why_a_shared_mapping": "the same approach already works for character state and bone matrices, and it keeps the renderer free of navigation rules"
+ },
+ "the_unprojection": {
+  "method": "build a ray through the pixel from the camera basis and intersect the y=0 ground plane",
+  "why_not_a_matrix_inverse": "the basis vectors are exactly the ones that built the projection, so a click cannot disagree with what was drawn. Inverting a 4x4 would be a second derivation that could drift from the first",
+  "the_basis_is_published": "buildViewProjectionAt writes eye position, right, up and forward into file scope each frame along with focal length and viewport size"
+ },
+ "what_was_verified": {
+  "click_near": "clicking (20, 20) from around (30, 24) moved the figure to the goal and it stopped there",
+  "click_far": "clicking (120, -100) from about (-15, -28) closed the distance by 9.5 units per second, which is the shipped run speed, and kept moving straight at the goal",
+  "drag": "dragging the goal to eight successive positions in a row while the button is held made the figure follow the changing destination with no jumps",
+  "dead_zone": "a drag of 0.014 units, below the 0.025 threshold that DefaultRequestMoveAction 0x180163250 uses, did not rebuild the route and the position stayed continuous",
+  "obstacle_avoidance": "walking from (5, -11) to (10, 10) past both carve boxes kept a minimum clearance of 5.18 units, so the path genuinely goes around them",
+  "the_goal_snaps_to_the_grid": "the route ends at (10, 8) rather than (10, 10) because Detour returns polygon centres on an 8 unit grid. That is correct snapping, not a shortfall"
+ },
+ "the_obstacle_art": {
+  "what_is_drawn": "terrain-all/cliff03.msh, a shipped cliff from the level art archive",
+  "the_mesh": "694 vertices and 362 triangles, spanning 44 by 11 by 22 units",
+  "how_it_was_parsed": "the file is MSH with a tag based layout. tag 4 holds the vertex block and tag 5 holds the index block. Within a 56 byte vertex record the normal sits at offset 0 and the position at offset 12, established by checking which offsets put every vertex inside the header's bounding box: position scored 100 percent at +12 and 96 percent at +20, while offset 0 scored 41.9 percent and normalised to unit length",
+  "how_it_is_placed": "scaled so its footprint matches the carve box the navigator removes from the grid, and dropped so its base sits on the ground, then tinted slightly warm so it reads as a separate solid rather than more floor",
+  "why_it_matters": "drawing the actual carve area makes a routing mistake visible immediately, instead of showing up only as the figure hugging an invisible wall"
+ },
+ "the_grid_range_fix": {
+  "the_problem": "the walkable grid covered only plus or minus 40 units, smaller than the visible ground, so a click near the edge snapped to the boundary and the figure stopped short of it",
+  "the_fix": "20 cells, that is plus or minus 160 units, which fits well inside the 480 unit visible plate",
+  "the_cost": "building the grid plus the Detour navmesh takes 0.32 seconds at startup and a long distance query takes 0.020 seconds"
+ },
+ "artifacts": [
+  ".tooling/d3d_terrain.c",
+  ".tooling/drive-d3d.py",
+  ".tooling/export-cliff.py",
+  ".tooling/obstacle_mesh.bin"
+ ]
+}

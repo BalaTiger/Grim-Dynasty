@@ -1,0 +1,42 @@
+{
+ "schema": "grim-dynasty-r1-navmesh-generation-solved-v1",
+ "status": "the navigation mesh source is now proven, and it is not an asset. The game generates it at load time from one quad per walkable cell. This is why both archive scans came back empty.",
+ "how_it_was_found": {
+  "tool": "Ghidra 12.1.4 through the REA CLI, after fixing three blockers: no analysis engine, Ghidra version, and JDK version",
+  "step_one": "search procedures for NavMesh found 19, including a class I had not seen: NavMeshBuilder",
+  "step_two": "the builder exposes AddQuadXZ, AddBox, CreateNavMesh and four Create overloads, which revealed the construction model",
+  "step_three": "xrefs on AddQuadXZ returned five references, one in code at 0x18010824a and four in data tables",
+  "step_four": "decompiling the containing function 0x1801081a0 showed the actual generation logic"
+ },
+ "the_decompiled_logic": {
+  "signature": "bool NavMeshBuilder::Create(Portal const* portal, NavMesh*& out)",
+  "what_it_reads": "a helper at 0x180023330 over portal+0xc0 and portal+0x88 yields a small struct; it takes two floats at +0x24 and one at +0x2c from it. It also reads two integers at [portal+0xb8]+0x3c and one at [portal+0xb8]+0x44",
+  "what_it_computes": "three floats: cellX plus offsetX, cellZ plus offsetZ, and cellY plus the third float. Those become the quad origin",
+  "what_it_calls": "AddQuadXZ(this, point, 1.0) then CreateNavMesh(this, out)",
+  "the_meaning": "one portal, or one walkable cell, contributes exactly one 1 by 1 quad in the XZ plane, and the builder stitches those quads into a NavMesh"
+ },
+ "why_the_archive_searches_failed": {
+  "levels_arc": "no navigation asset name or header exists there because there is nothing to name",
+  "map_records": "there is no .msh style triangle mesh record because the mesh does not exist until a Portal is processed at load time",
+  "the_lesson": "two structural scans were correct to return empty. The data is generated, not shipped"
+ },
+ "what_this_means_for_the_task": {
+  "navmesh_generation": "a faithful reimplementation generates one 1 by 1 XZ quad per walkable cell, driven by the cell grid the game already uses. Stage one already recovered that grid: GridSystem::defaultCellSpacing is 8.0, and terrain blocks advance 9 cells while spanning 10",
+  "the_unit_discrepancy_worth_noting": "the quad is 1.0 wide while the terrain cell spacing is 8.0, so the navmesh is in its own grid units rather than world units, or the 1.0 is a half extent. This needs one confirmation before the geometry is trusted",
+  "obstacles": "AddBox and NavManager::AddDynamicObstacle take oriented boxes, which is how collision shapes carve holes in the walkable surface, exactly as the user suspected about dash skills",
+  "portals": "CreateNavigationData also takes vector<NavPortal>, so regions are stitched by portals, matching the portal-driven generation seen here"
+ },
+ "the_pipeline_to_reimplement": [
+  "enumerate walkable cells from the terrain grid",
+  "for each, emit a 1 by 1 XZ quad at the cell position, honouring the height",
+  "stitch the quads into a mesh with shared vertices where cells touch",
+  "carve obstacle boxes out of the walkable set",
+  "hand the mesh plus boxes plus areas plus portals to CreateNavigationData",
+  "then FindClosestPointOnPathMesh on click, FindPath for the route, and MoveObject per frame"
+ ],
+ "honest_position": "the generation mechanism is proven from decompiled code. The numeric constant 1.0 for the quad size and its relation to the 8.0 terrain cell spacing is not yet reconciled, so the geometry should not be built until that one number is settled",
+ "artifacts": [
+  "docs/reverse-client/r1-nav-architecture-20261113.json",
+  "docs/reverse-client/r1-rea-setup-20261116.json"
+ ]
+}

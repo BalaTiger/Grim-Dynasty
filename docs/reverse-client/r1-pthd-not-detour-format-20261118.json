@@ -1,0 +1,34 @@
+{
+ "schema": "grim-dynasty-r1-pthd-not-detour-format-v1",
+ "status": "a decisive finding from following option A properly: the game does NOT use Detour's dtCreateNavMeshData or the DNAV navmesh format. It builds its own container with the magic PTHD and version 1, then drives Detour for queries. That is why feeding my own tiles through the standard builder kept faulting: I was using the wrong half of the stack.",
+ "how_i_found_it": {
+  "procedure_chain": "NavManager::CreateNavigationData 0x180151300 is an 8 byte thunk: MOV RCX,[RCX] then JMP 0x1801e8de0. The real work is FUN_1801e8de0, 1433 bytes",
+  "the_magic_write": "near the end of that function: puVar11 = operator_new(uVar14); *puVar11 = 0x44485450; puVar11[1] = 1; puVar11[2..5] = four counters; puVar11 += 6",
+  "what_0x44485450_is": "little endian ASCII PTHD, so the game's container magic is PTHD with version 1",
+  "why_that_matters": "standard Detour declares DT_NAVMESH_MAGIC as 'DNAV' and DT_NAVMESH_VERSION as 7. The game's format is neither, so the game is not producing a dtNavMeshData blob",
+  "the_size_arithmetic": "uVar14 = *param_9 + uVar14 * 4 + 0x18. A 0x18 byte header, then 4 bytes of count per item, then the item payloads, matching the [u32 size][bytes] copies that follow",
+  "what_it_copies": "after the header it writes a u32 size and then memcpy of that many bytes, once per item in a list at param_1+0x2c, so the container holds a sequence of length prefixed blocks"
+ },
+ "what_the_game_actually_does": {
+  "its_own_navmesh_class": "GAME::NavMesh with SetVertexData 0xf5e0, SetIndexData 0xf5f0 and SetFaceData 0xf600, already recovered earlier. That is a plain triangle mesh with one area byte per face, not a Detour polygon soup",
+  "detour_is_used_for_queries_only": "NavManager::FindPath forwards to *(this+8), whose worker calls findNearestPoly, findPath and findStraightPath. So the query side is Detour",
+  "the_builder_side_is_theirs": "the mesh construction, serialisation and PTHD container are the game's own code, which is why dtCreateNavMeshData never appears in the path"
+ },
+ "why_my_integration_kept_faulting": {
+  "the_mistake": "I assumed the game fed dtCreateNavMeshData and tried to mirror that. In fact one tile holding many polygons was a configuration the real code never produces, and my crashes with an irregular size dependent pattern were that path misbehaving",
+  "the_evidence_that_fits": "one tile per cell stopped the crashes but produced corridor 1 with the path stopping at the first cell edge, which is what happens when the tiles are never linked. The game avoids both cases by not using standard tiles for its own mesh at all",
+  "what_it_means": "the remaining work is not parameter tuning. Either build a standard dtNavMesh properly the way Detour's own Recast pipeline does, or query the game's mesh through a custom dtNavMeshQuery that reads its triangle data. The first is documented and safe, the second is what the game does",
+  "the_two_viable_routes": {
+   "route_one": "keep standard Detour and generate the tile with Recast from the quads, rather than hand building dtNavMeshCreateParams. That is the supported path and it will link tiles correctly",
+   "route_two": "replicate the game: build the triangle navmesh as GAME::NavMesh does, then implement or adapt the Detour query over it. Fidelity is higher and the work is larger"
+  }
+ },
+ "what_still_stands": {
+  "detour_builds_and_runs": "zig c++ compiles all of Detour with no Visual Studio, and detour_probe.exe returns correct three step paths 20 times out of 20",
+  "the_algorithm_is_confirmed": "findNearestPoly, findPath with 0x400 and findStraightPath with 0x800 are the game's calls, and Detour's answers match the shape of my A* plus string pull"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-detour-integration-status-20261118.json",
+  "docs/reverse-client/r1-pathfinding-is-detour-20261118.json"
+ ]
+}

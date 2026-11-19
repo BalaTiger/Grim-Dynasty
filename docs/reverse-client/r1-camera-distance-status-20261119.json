@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-camera-distance-status-v1",
+ "status": "the zoom mechanism is fully recovered, but the shipped numeric distance range is not. It lives in per player template data inside database.arz, and that archive uses a compression scheme that is neither zlib nor LZ4, so reading it is a separate piece of work. This record states what is known and what is not, rather than substituting a guess.",
+ "what_is_certain": {
+  "the_shape": "GameCamera::Zoom 0x1802befb0 normalises zoom to 0..1 at this+0x584 by adding amount*0.1 and clamping. SetZoom 0x1802bf3d0 inverts it with (distance-start)/(end-start). The distance actually used is (end-start)*norm+start.",
+  "the_runtime_fields": "WorldCamera::GetCameraDistance 0x1800718c0 returns this+8. GetCameraDistanceDefault 0x229e60 returns this+0x10c. GetCameraPitch 0x1800718f0, GetCameraFOV 0x180071910, GetCameraOffset 0x180071990, GetOffsetFromTarget 0x229940, SetCameraDistance 0x229e80, SetCameraPitch 0x229e90, SetCameraFOV 0x229ea0.",
+  "the_field_names": "CameraDistanceMin, CameraDistanceDefault, CameraDistanceMax, CameraPitchMin, CameraPitchMax, CameraPitchDefault and CameraDepthFogClamp appear consecutively in Game.dll's field name table around file offset 0x6942c0, which establishes that the limits are per player data fields."
+ },
+ "what_is_not_known": {
+  "the_numbers": "the actual values of CameraDistanceMin, CameraDistanceDefault and CameraDistanceMax. They are not immediate constants in code: GetDistanceMin 0x1802bfa80 and GetDistanceMax 0x1802bfa90 both read runtime fields, so the values arrive from the player template at runtime.",
+  "a_candidate_that_was_rejected": "scanning Game.dll's read only data found the consecutive run 0.00, 3.50, 10.67, 13.00, 42.00, 64.00, 163.00, 65536.00 at RVA 0x60bc18, whose middle three values would fit a distance range of 10.67 to 42.00 defaulting to 13.00. It was rejected as evidence because no reference to that address exists anywhere in the file, as an absolute address or as an RVA, so it is adjacency rather than a referenced constant. Reporting it as the shipped value would be a guess dressed as a finding.",
+  "why_the_archive_is_hard": "database.arz parses as the same container layout as the .arc resource archives, giving 1342626 files over 34180 blocks with a 3978947 byte name region, but the block payloads and the name region are compressed with a scheme that zlib rejects at wbits 15, -15 and 47, and that is not LZ4 frame format. The 512 byte block stride and control bytes such as 0x17 and 0x13 in the name stream suggest a custom dictionary coder. Decompressing it is its own task."
+ },
+ "what_the_demo_uses_and_how_it_is_labelled": {
+  "current": "CAM_DIST_MIN 8.0, CAM_DIST_MAX 30.0, starting normalised value 0.318 which places the eye at 15.0 units",
+  "label": "placeholder. The code comment says so, and it should not be read as the shipped range.",
+  "the_one_number_with_independent_support": "15.0 was cross checked against projected character size earlier and is a plausible point inside the range, but it is not established as the shipped default."
+ },
+ "options_to_close_the_gap": {
+  "a_decompress_the_archive": "write a decoder for the arz container. Highest confidence, costs a focused session.",
+  "b_read_from_a_running_game": "attach to a running Grim Dawn process and read the WorldCamera fields this+8 and this+0x10c. Direct but needs the game running and a memory access path.",
+  "c_measure_from_a_screenshot": "take a screenshot of the shipped game with the character at a known world position, measure its pixel height, and invert the projection to recover the distance. Uses only the projection already verified, no archive work."
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-camera-zoom-solved-20261119.json",
+  "docs/reverse-client/r1-projection-fullscreen-20261118.json"
+ ]
+}

@@ -1,0 +1,86 @@
+{
+ "schema": "grim-dynasty-r1-arz-inventory-v1",
+ "status": "database.arz is not opaque. Its path list sits in a plain uncompressed region near the end of the file, so all 28176 template paths can be read directly without decoding the compressed payloads. That gives a complete map of what data the game carries, which is what future work needs even before any decompression exists.",
+ "the_container_layout": {
+  "file_size": 58530120,
+  "header_fields": "offset 8 is the file count 1342626, offset 0x0c is the block count 34180, offset 0x14 is the name region size 3978947, offset 0x18 is the block table offset 0x202f0",
+  "block_table": "0x000202f0 to 0x00084520, 34180 entries of three 32 bit values, and the blocks themselves are a fixed 512 byte stride",
+  "name_region": "0x00084520 to 0x0044fbe3, compressed, so this is the internal name table and not the readable paths",
+  "payload_region": "0x0044fbe3 onward",
+  "path_region": "0x0340627d to 0x037d17bd, plain ascii, and this is where every records/... path lives",
+  "the_important_finding": "all 34674 occurrences of records/ fall outside the compressed name region, in the trailing plain region. The path inventory is therefore available today"
+ },
+ "what_is_still_compressed": {
+  "the_payloads": "the .dbr field values themselves, so the numeric contents of each template are not readable yet",
+  "the_codec": "not zlib at wbits 15, -15 or 47, not LZ4 frame format, and a hand written LZ4 block decoder fails. Control bytes such as 0x17, 0x13 and 0x48 in the streams suggest a custom dictionary coder",
+  "what_it_costs": "decoding is a focused task. Everything below is readable without it"
+ },
+ "the_inventory_by_domain": {
+  "skills": {
+   "playerclass": 575,
+   "player": 575,
+   "itemskills": 1367,
+   "devotion": 606,
+   "nonplayerskills": 1874,
+   "note": "the largest coherent gameplay system in the archive and entirely unimplemented in the reconstruction"
+  },
+  "items": {
+   "lootaffixes": 3958,
+   "loottables": 1134,
+   "gearweapons": 1098,
+   "gearaccessories": 451,
+   "crafting": 444,
+   "lootchests": 559,
+   "total_items_prefix": 10667
+  },
+  "creatures": {
+   "enemies": 1400,
+   "npcs": 445,
+   "pc": 24,
+   "note": "the pc folder holds malepc01.dbr, femalepc01.dbr, anm_malepc.dbr and bio_pc.dbr, which is where per player fields such as CameraDistanceMin and CameraDistanceDefault are defined"
+  },
+  "controllers": {
+   "enemy": 178,
+   "anomaly": 6,
+   "all": 455,
+   "note": "these are the AI controllers, which map onto the action queue already decoded from ControllerAI"
+  },
+  "story": {
+   "storyelements": 614,
+   "triggervolumes": 76,
+   "interactive": 61,
+   "proxies": 999
+  },
+  "visuals": {
+   "fx": 4673,
+   "sounds": 1029,
+   "terraintextures": 159
+  },
+  "ui": {
+   "hud": 223,
+   "character": 416,
+   "skills": 1049,
+   "caravan": 201,
+   "all_ui": 3721
+  },
+  "system_records": {
+   "game": 177,
+   "gameengine": "records/game/gameengine.dbr",
+   "combatformulas": "records/game/combatformulas.dbr",
+   "combatequations": "records/game/combatequations.dbr",
+   "experienceformulas": "records/game/experienceformulas.dbr"
+  }
+ },
+ "what_this_means_for_missing_features": {
+  "immediately_unblocked": "knowing that records/game/combatformulas.dbr, combatequations.dbr, experienceformulas.dbr and gameengine.dbr exist turns unknown unknowns into named targets. The formula tables are not scattered through code, they are data records with known paths",
+  "the_camera_answer": "records/creatures/pc/malepc01.dbr is the record that defines the per player camera fields, so the distance question has a specific address to decode rather than a search space",
+  "skills": "1874 non player skills plus 575 player class skills plus 606 devotion nodes is the structure of the whole combat system, and the decoder already knows the action and animation slot model the skills feed",
+  "itemisation": "3958 loot affixes and 1134 loot tables are the entire randomisation layer, which is what makes a loot game feel like itself",
+  "what_is_not_here": "this is the database only. Meshes, animations and textures live in the separate .arc resource archives, and world geometry lives in the .map files already extracted"
+ },
+ "the_honest_gap": "nothing above substitutes for decoding the payloads. The inventory says what exists and where, not what it contains",
+ "artifacts": [
+  ".tooling/arz-paths.json",
+  "docs/reverse-client/r1-camera-distance-status-20261119.json"
+ ]
+}

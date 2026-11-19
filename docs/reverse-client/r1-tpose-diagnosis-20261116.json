@@ -1,0 +1,33 @@
+{
+ "schema": "grim-dynasty-r1-tpose-diagnosis-v1",
+ "status": "the user reported a T pose with spinning instead of a walk, and both halves of that report are now explained. The animation was never applied, and the camera follow cancelled all visible translation.",
+ "bug_one_the_animation_never_loaded": {
+  "symptom": "every bone kept its bind rotation, so the figure rendered as a T pose",
+  "cause": "s2.load_pairs hardcodes its scan start at byte 5708, a value tuned against hero01_idle.anm. On hero01_run.anm it returns zero tracks, so pairs.get(name) is None for every bone",
+  "measured": "load_pairs(idle) returns 54 pairs, load_pairs(run) returns 0",
+  "why_it_was_silent": "a missing track falls through to the bind rotation without warning, so the figure looks merely unanimated rather than broken",
+  "the_real_block_geometry": {
+   "header": "20 bytes plus the first name length, so 31 for an 11 character name",
+   "first_to_second_block": "Target_CTRL at 20 and Bip01 at 1435, a 1415 byte gap for 25 frames",
+   "per_block": "name bytes plus frames times 56. For run: 11 + 4 + 1400 = 1415. For idle: 11 + 4 + 5656 = 5671, matching the measured 5691 to 20",
+   "so_the_sample_size_is_56_not_28": "the earlier 28 byte stride in stage two was wrong for these files and produced the near 1e17 values seen in several aborted attempts"
+  }
+ },
+ "bug_two_camera_follow_hid_the_travel": {
+  "symptom": "spinning in place",
+  "cause": "render() frames a fixed target at the origin, so I translated the figure back to the origin each frame to fake a follow camera. That cancels the translation exactly, leaving only the heading change visible",
+  "the_flaw": "on a featureless flat ground there is nothing else to see move, so a follow camera renders travel as stillness. Translating the figure is indistinguishable from a static figure whenever the ground is uniform",
+  "the_fix": "either keep the camera fixed and let the figure cross the frame, or give the ground visible features so the world can scroll. The first is simpler and makes travel obvious"
+ },
+ "what_is_now_uncertain_and_why_i_stopped": {
+  "what": "the exact per-sample field layout of a rotation key",
+  "what_is_established": "each 56 byte sample holds four groups: 16 bytes, 12 bytes, 16 bytes, 12 bytes. In the root block the first group is a linear ramp, in a limb block the second group is a unit vector such as (-0.092, 0.083, 0.992) and the third is the constant sentinel (1,1,1,0)",
+  "what_is_not_established": "whether the first group is a quaternion, an axis angle, or TCB parameters. Its magnitude in a limb block, 0.095, is small enough to be a rotation angle in radians, which would make the layout axis-angle rather than quaternion",
+  "honest_consequence": "stage two's idle pose used a 28 byte stride and a quaternion reading that produced a plausible arms-down result. Given the 56 byte sample size now measured, that idle result deserves re examination, and I am not claiming it is correct until the field layout is settled"
+ },
+ "what_i_am_not_doing": "presenting the spinning T pose as a walk, or claiming the animation format is solved",
+ "artifacts": [
+  ".tooling/r1_animscan.py",
+  "docs/reverse-client/r1-speed-solved-20261116.json"
+ ]
+}

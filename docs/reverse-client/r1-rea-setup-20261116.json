@@ -1,0 +1,50 @@
+{
+ "schema": "grim-dynasty-r1-rea-setup-v1",
+ "status": "REA is not yet healthy, but every blocker is now named with an exact remedy rather than being a guess. Two of them are version pins I had wrong.",
+ "what_was_confirmed": {
+  "rea_is_installed": "rea-agents 6.5.0 at .tooling/rea, 153 CLI commands, 207 MCP tools, and the CLI works",
+  "dsh_is_a_supported_client": "the setup client list includes dsh, alongside claude_code, codex, cursor, gemini_cli, opencode, antigravity, copilot_cli, vscode and workbuddy. So REA can be registered for this harness, it simply is not registered yet",
+  "the_cli_is_usable_without_registration": "commands like analyze and function run directly, so analysis does not depend on the MCP registration being in place"
+ },
+ "the_blockers_in_the_order_they_were_hit": [
+  {
+   "blocker": "no analysis engine configured",
+   "probe": "rea analyze on Engine.dll returns provider_unavailable with ghidra, hopper and ida all rejected as not_configured",
+   "remedy": "set GHIDRA_INSTALL_DIR"
+  },
+  {
+   "blocker": "Ghidra 12.2 is rejected",
+   "probe": "with GHIDRA_INSTALL_DIR pointing at 12.2 the rejection changes to unsupported_version with the exact text install a Ghidra 12.1.x release verified with 12.1.4, and diagnostics report provider_version 12.2",
+   "remedy": "use Ghidra 12.1.4 instead"
+  },
+  {
+   "blocker": "Ghidra 12.1.x requires JDK 25",
+   "probe": "the 12.2 tree states application.java.min=25 and application.java.compiler=25 in Ghidra/application.properties",
+   "remedy": "install Temurin JDK 25 and point JAVA_HOME at it, since no Java was present on the machine at all"
+  }
+ ],
+ "corrections_to_my_earlier_assumptions": {
+  "java_version": "I first downloaded JDK 21 on the assumption that Ghidra 12.x wanted 21. The application.properties file says 25, so the 21 download was aborted and replaced",
+  "ghidra_version": "I first installed 12.2 as the latest release. REA pins 12.1.x and verified against 12.1.4, so 12.1.4 is being installed instead and 12.2 stays on disk unused",
+  "why_this_matters": "both were wrong for the same reason, taking a plausible default instead of reading the manifest that states the requirement. The manifest was one file away both times"
+ },
+ "what_is_in_flight": {
+  "ghidra_12.1.4": "downloading to E:\\tools\\ghidra_12.1.4.zip",
+  "jdk_25": "downloading to E:\\tools\\jdk25.zip, Temurin 25.0.5+8, 134.7 MB"
+ },
+ "the_next_steps_once_both_land": [
+  "extract both",
+  "set GHIDRA_INSTALL_DIR to the extracted 12.1.4 tree and set JAVA_HOME plus PATH to the JDK 25 root",
+  "run rea doctor and expect the ghidra check to move from missing_analysis_engine to healthy",
+  "register for the dsh client with rea setup --client dsh, which writes the MCP registration for this harness",
+  "note that a registration change needs the client to reload before the MCP tools appear in a live session, so the CLI remains the working route in the meantime"
+ ],
+ "why_this_unblocks_the_navigation_question": {
+  "the_question": "where does the navigation triangle mesh come from, since Levels.arc has no such asset and the map has no plain mesh record",
+  "why_byte_scanning_failed": "two structural scans came back empty, which rules out the shapes I guessed at but cannot find the shape I did not guess",
+  "what_a_cross_reference_answers": "the callers of NavMesh::SetVertexData 0xf5e0 and NavManager::AddData 0x150440 name the function that supplies the data, and that function shows whether it decodes a map block or derives the mesh from visible geometry"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-nav-data-search-20261113.json"
+ ]
+}

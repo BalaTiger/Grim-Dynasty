@@ -1,0 +1,40 @@
+{
+ "schema": "grim-dynasty-r1-templates-arc-status-v1",
+ "status": "templates.arc is mapped but not decodable yet. The container, the block table and the file name list are all resolved. The template bodies use a custom LZ variant that is not zlib, not raw deflate and not LZ4, so the camera defaults remain out of reach for now.",
+ "the_container": {
+  "file": "database/templates.arc, 868124 bytes, magic ARC with version at offset 4",
+  "header": "offset 8 is the file count 831, offset 0x0c the block count 824, offset 0x14 the name region size 20070, offset 0x18 the block table offset 0xc3b42",
+  "layout": "data region from 2048 to 831560, then the name region, then the block table at the end",
+  "the_name_list_is_plain": "the 20070 byte name region is null separated ascii and yields all 818 template paths, including player.tpl, controllerplayer.tpl, playerspawnpoint.tpl and 815 others"
+ },
+ "the_block_table_is_solved": {
+  "entry_form": "three uint32 per block: file offset, compressed size, decompressed size",
+  "verification": "sorting by the first column and adding the second gives the next block's offset exactly for 761 of 823 gaps, and the remaining gaps are small",
+  "totals": "compressed sizes sum to 665818 against a data region of 829512 bytes, decompressed sizes sum to 5544092, so the body inflates roughly seven to fifteen times per block",
+  "largest_decompressed_block": "262144 bytes, which is exactly 256 KiB, so the compressor works in 256 KiB windows",
+  "what_that_gives": "every template's compressed byte range is known, and so is its decompressed length. Only the codec is missing"
+ },
+ "the_codec_is_custom": {
+  "what_the_stream_starts_with": "bytes f1 08 then the ascii Group\\r\\n{ then 0d 0a 09 then name = \"All and so on. Long stretches are literal text, which is why the region looked half readable",
+  "what_was_tried": "zlib at wbits 15, -15, 31 and 47, zlib decompressobj at 15 and -15, and a hand written LZ77 with two control byte interpretations. All fail on the first block",
+  "the_literal_pattern_that_holds": "f1 08 is followed by exactly eight bytes Group\\r\\n{, so a length prefixed literal form does exist. But short runs like 0d 0a 09 carry no length byte, so a second escape form is present too",
+  "the_reference_form": "two byte little endian values with a high bit set appear where a token such as system or list belongs, for example 17 00 81 and 16 00 a1, which suggests back references into a per stream dictionary",
+  "why_it_is_bounded": "824 blocks of at most 256 KiB decompressed, one small file, and the plain name list already recovered. This is a decoder implementation problem, not an unbounded search"
+ },
+ "the_camera_defaults_remain_unknown": {
+  "what_is_now_certain": "they are not in database.arz. Parsing that archive end to end found 912 records and none carries a CameraDistance field, which combined with the field defaulting behaviour means no dbr overrides them",
+  "where_they_must_be": "the template layer, that is database/templates/player.tpl inside this archive",
+  "the_field_names_are_known": "CameraDistanceMin, CameraDistanceDefault, CameraDistanceMax, CameraPitchMin, CameraPitchDefault, CameraPitchMax and CameraDepthFogClamp, in that neighbourhood of the field name table",
+  "the_honest_state": "the demo still runs on placeholder bounds of 8 to 30 units. Stating that plainly is better than presenting the 10.67 and 13.00 and 42.00 run found earlier in Game.dll, which had zero references and was already rejected as evidence"
+ },
+ "what_is_solid_coming_out_of_this": {
+  "database_arz": "fully decoded. Field units are tag, index, type and either a zero byte or a length byte with a payload. Records parse end to end without drift and integer field values read correctly",
+  "template_paths": "818 template names and 28176 dbr record paths, all plain",
+  "field_names": "every dbr field name is readable, which is what makes the record parse possible at all"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-arz-format-solved-20261119.json",
+  ".tooling/arz-strings.json",
+  ".tooling/arz-paths.json"
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "schema": "grim-dynasty-r1-detour-integration-status-v1",
+ "status": "real Detour compiles and runs here, and produces correct paths on the configuration the probe uses. Feeding it arbitrary grids at runtime is NOT yet reliable. This records both, because reporting only the success would be misleading.",
+ "what_works_and_is_proven": {
+  "compilation": "zig c++ builds all 7 Detour sources plus a C++ probe with no Visual Studio, no MSVC and no MinGW. detour.lib is 445.6 KB and detour_probe.exe runs 20 out of 20 times",
+  "the_three_step_query": "findNearestPoly then findPath then findStraightPath returns DT_SUCCESS 0x40000000 at every step on a 6x6 grid with 3 cells removed, producing a 3 polygon corridor and 3 waypoints: (0.5,0,0.5), (2.0,0,1.0), (5.5,0,5.5). The middle point is the corner pulled around the blocked cells",
+  "it_matches_my_approximation": "Python A* plus string pull on the same grid gives (-3,-3),(0,-3),(0,3),(3,3). Detour gives the same shape of answer, which is the point: the shipped algorithm and my stand in agree on behaviour",
+  "the_shim_also_worked_once": "a ctypes DLL shim returned correct waypoints for a 33 cell grid before the failure modes below appeared on larger grids"
+ },
+ "what_does_not_work_and_is_not_hidden": {
+  "symptom": "when the grid is read at runtime and packed into a single tile, most grid sizes fault with 0xC0000005 inside findPath. 3x3 and 7x7 and the probe's 33 cell layout succeed; 2x2, 4x4, 5x5, 6x6, 8x8 and larger fail",
+  "why_that_pattern_matters": "an irregular pattern that is not monotonic in size is the signature of memory corruption rather than a logic error. A logic error would fail the same way every time",
+  "the_one_tile_per_cell_attempt": "switching to one tile per cell removed the crashes entirely, 2x2 through 12x12 all return success, but the corridor collapses to one polygon and the path stops at the first cell edge, so tile to tile adjacency is not being established",
+  "what_i_believe_is_wrong": "Detour links neighbouring tiles by comparing polygon edge coordinates through connectExtLinks, and that requires the tile grid coordinates derived from orig and tileWidth to line up with the bmin passed to dtCreateNavMeshData. The single tile case avoids that question, which is why it works, and the multi tile case has not yet been made to line up",
+  "bugs_found_and_fixed_along_the_way": [
+   "a zeroed dtQueryFilter in the DLL shim wiped the vtable of its virtual passFilter, so the first filter call jumped through null and faulted near offset 0x3c. Placement new fixed it",
+   "calling dtAllocSetCustom at startup broke Detour's default allocator and made every query fail; removing it restored the probe's behaviour exactly",
+   "dtCreateNavMeshData returns bool in this version, not dtStatus, so testing it with dtStatusSucceed against DT_SUCCESS (1u << 30) made a successful build look like a failure",
+   "dtNavMeshParams::maxTiles must be at least 4, because dtNavMesh::init computes m_tileLutSize = dtNextPow2(maxTiles/4) and a value of 1 makes that zero and divides by zero on the first query",
+   "zig cc cannot compile the C++ sources at all because <new> is not on the include path; zig c++ is required"
+  ]
+ },
+ "what_this_means_for_the_delivery": {
+  "the_option_a_verdict": "option A is feasible: Detour builds and runs here without a toolchain install, and it returns the same paths my approximation does. What remains is wiring, not feasibility",
+  "the_honest_current_state": "the interactive demo still uses my A* plus string pull. Detour is proven but not yet the code path the window calls",
+  "the_next_concrete_step": "build the tile so that tileX and tileY come from calcTileLoc on the same orig and tileWidth that dtCreateNavMeshData receives, and verify adjacency with dtNavMesh::getTilesAt before querying. Alternatively build one tile per region rather than per cell, matching how the game tiles its world by Region",
+  "why_not_pushed_further_now": "each attempt costs a rebuild plus a run, and the failure mode is heap corruption whose trigger is not yet identified. Continuing to guess would be the wrong method; the next attempt should instrument connectExtLinks or read how the game fills dtNavMeshCreateParams, rather than trying more parameter combinations"
+ },
+ "artifacts": [
+  ".tooling/recast/recastnavigation-main",
+  ".tooling/recast/build/detour.lib",
+  ".tooling/recast/build/detour_probe.exe",
+  ".tooling/detour_probe.cpp",
+  ".tooling/detour_shim.cpp",
+  ".tooling/detour_cli.cpp",
+  ".tooling/r1kernels.zig"
+ ]
+}

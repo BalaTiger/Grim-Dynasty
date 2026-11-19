@@ -1,0 +1,42 @@
+{
+ "schema": "grim-dynasty-r1-nav-units-solved-v1",
+ "status": "the size discrepancy is settled. The navigation mesh lives in cell units, not world units, so the 1.0 and the 8.0 were never in the same space. Three decompiled functions establish it.",
+ "the_question_that_was_open": "AddQuadXZ was called with 1.0 while stage one measured terrain cell spacing at 8.0 world units, which could not both be right",
+ "answer_one_the_parameter_is_a_half_extent": {
+  "evidence": "AddQuadXZ 0x105b20 computes four corners as centre plus or minus the parameter, and leaves the Y component untouched",
+  "the four corners": [
+   "(cx - p, cy, cz - p)",
+   "(cx + p, cy, cz + p)",
+   "(cx + p, cy, cz - p)",
+   "(cx - p, cy, cz + p)"
+  ],
+  "meaning": "the parameter is a half extent, so a call with 1.0 produces a quad 2.0 across, in the plane of XZ with Y constant",
+  "the_index_append": "six index bytes are appended afterward, two triangles per quad, each carrying the byte value 1 which is the face area type"
+ },
+ "answer_two_the_coordinates_are_cell_relative": {
+  "evidence": "NavMeshBuilder::Create(Level const*, NavMesh*&) 0x106cc0 writes a vertex as integer cell index plus a float sub-cell offset",
+  "the_formula": "X = (float)(region+0x3c) + (pRegion->f70 - region->f7c); Z = (float)(region+0x40) + (region->f74 - region->f80); Y = (float)(region+0x44) + (region->f78 - region->f84)",
+  "what_that_is": "the integer parts at +0x3c, +0x40 and +0x44 are cell indices, and the floats at +0x70 to +0x84 are a position and an origin whose difference gives the sub-cell offset",
+  "conclusion": "the whole navigation mesh is built in cell space with one unit per cell, which is why a half extent of 1.0 is sensible there and meaningless against an 8.0 world spacing"
+ },
+ "answer_three_the_vertex_append_deduplicates": {
+  "evidence": "the helper at 0x180044170 appends twelve bytes per vertex but first checks whether the incoming pointer lies inside the existing vertex array",
+  "why_that_matters": "when the pointer is inside the array it copies the existing vertex instead of adding a new one, which is how adjacent quads share corners and produce a stitched mesh rather than a soup of separate quads"
+ },
+ "the_three_entry_points": {
+  "Create(Portal const*, NavMesh*&) 0x1081a0": "one quad per portal, reading cell coordinates from [portal+0xb8]+0x3c and +0x44",
+  "Create(Level const*, NavMesh*&) 0x106cc0": "walks the region and emits quads from cell indices plus offsets",
+  "Create(Entity const*, bool, NavMesh*&) 0x107930": "the entity form, which goes through a virtual call at vtable+0xc0 and then GetRegion"
+ },
+ "what_this_means_for_the_reimplementation": {
+  "unit_rule": "build the navigation mesh in cell units, one unit per cell, then scale to world by the recovered 8.0 spacing at the boundary",
+  "quad_rule": "each walkable cell contributes a quad of half extent 1.0 in cell units, so 2.0 across, which overlaps neighbours by one cell as the terrain blocks already do",
+  "the_overlap_is_consistent_with_stage_one": "stage one found terrain blocks advance 9 cells while spanning 10, a deliberate one cell overlap to hide seams. The navigation quads overlapping by a cell is the same pattern, which is a good cross check that the reading is right",
+  "stitching": "share corner vertices between adjacent quads, exactly as the append helper does"
+ },
+ "honest_position": "the arithmetic and the unit space are now established from decompiled code rather than inferred. What is not yet established is the exact role of the two floats at region+0x70 and region+0x7c, which I read as position and origin by their use in a subtraction. Building geometry on that reading is reasonable but should be checked against a real region before it is trusted",
+ "artifacts": [
+  "docs/reverse-client/r1-navmesh-generation-solved-20261116.json",
+  ".tooling/rea/node_modules/rea-agents"
+ ]
+}

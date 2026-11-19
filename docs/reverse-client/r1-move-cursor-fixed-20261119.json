@@ -1,0 +1,37 @@
+{
+ "schema": "grim-dynasty-r1-move-cursor-fixed-v1",
+ "status": "the periodic slowdown while running was a route cursor bug, not an animation problem. It is fixed and verified by measuring per frame displacement against the constant run speed.",
+ "the_symptom": "the figure slowed down and recovered once per run cycle, which pointed at the animation loop",
+ "what_the_measurement_showed": {
+  "method": "recorded per frame displacement while walking and bucketed it by animation frame",
+  "expected": "0.15901 world units per frame, being 9.5406 units per second at 60 fps",
+  "result": "frame 6 averaged 0.08481, a 46.7 percent shortfall, while every other frame was exactly 0.15901. Some frames were 0.0000",
+  "conclusion": "the slump sat on one frame rather than tracking the cycle, so the animation was not the cause. The animation clock and the route cursor are independent, and they only coincided"
+ },
+ "the_bug": {
+  "where": "drive-d3d.py tick(), the branch that runs past the end of a route segment",
+  "what_it_did": "after consuming the remainder of the segment it advanced route_index, reset seg_t to zero, then placed the figure at a2 + (b2 - a2) * seg_t with seg_t already zero. That is the START of the next segment",
+  "the_effect": "the figure was pulled backwards by however far it had just walked on that frame, and the leftover distance was discarded. On the final segment route_index then met len(route)-1 immediately, the route was cleared, and the figure stopped short of the goal and froze for every following frame",
+  "why_it_looked_periodic": "each goal change starts a new route, so the fault fired once per route, and a route happens to be a similar length each time"
+ },
+ "the_fix": {
+  "in_segment": "advance seg_t by remaining/seg and interpolate within the current segment, as before",
+  "crossing": "consume the segment remainder, place the figure exactly on the segment end point b, then advance the cursor and zero seg_t so the next iteration continues from the correct place",
+  "at_the_last_waypoint": "clear the remaining distance so the figure stops on the goal instead of running past it"
+ },
+ "the_verification": {
+  "before": "99 abnormal frames out of 400",
+  "after": "10 abnormal frames out of 1422",
+  "what_the_remaining_ten_are": "all of them have route length zero, meaning the route has already been cleared, and they occur in the last fraction of a percent of the final segment. Stopping because less than one frame of distance remains cannot be avoided without overshooting the goal, so this is correct behaviour rather than a fault",
+  "the_window": "ran four minutes at a steady 60 fps before being closed normally"
+ },
+ "the_method_lesson": {
+  "what_was_checked_last_time": "position continuity, which passed, because the figure never jumped discontinuously",
+  "what_that_missed": "the figure was still moving at the wrong speed on those frames. Position continuity is a weaker test than speed constancy",
+  "what_to_check_next_time": "that displacement per frame equals speed times dt exactly, since a bug can preserve continuity while losing distance"
+ },
+ "artifacts": [
+  ".tooling/drive-d3d.py",
+  "docs/reverse-client/r1-camera-values-confirmed-20261119.json"
+ ]
+}

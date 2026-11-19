@@ -1,0 +1,55 @@
+{
+ "schema": "grim-dynasty-r1-architecture-and-language-split-v1",
+ "status": "the original architecture is measured rather than assumed, and the language boundary follows from those measurements plus one hard environment constraint. Detour's position in that layering is answered explicitly.",
+ "the_original_layering": {
+  "modules": {
+   "Game.dll": "10.86 MB, 25113 exports, 1364 classes",
+   "Engine.dll": "4.28 MB, 6283 exports, 280 classes",
+   "Direct3D11.dll": "0.13 MB, the D3D9 to D3D11 compatibility layer established earlier",
+   "Widget.dll": "0.15 MB, UI primitives",
+   "DS8Sound.dll": "0.05 MB, audio"
+  },
+  "dependency_direction": "Game.dll imports Engine.dll and lua51.dll. Engine.dll imports FreeImage, lua51, steam_api64 and zlibwapi. Engine.dll does not import Game.dll, so the graph is strictly one directional with no cycle",
+  "what_that_means": "the engine layer has no knowledge of characters, skills or game rules. Everything with game meaning lives above it. This is the property the reimplementation should preserve, because it is what makes the layers separable at all"
+ },
+ "the_subsystem_census": {
+  "Engine.dll top classes": "Engine 236, Entity 160, Actor 156, GraphicsMeshInstance 124, GraphicsMTRenderer 118, GraphicsEngine 112, World 108, GraphicsCanvas 95, SoundManager 81, Terrain 80, Region 80, Level 74, GraphicsMesh 63, GridRegion 57, ImpassableData 55",
+  "Game.dll top classes": "GameEngine 810, Character 711, Skill 417, Player 292, then a long tail of VController monster families such as Megalesios 284, NpcHerdAnimal 236, Monster 191, Cerberus 142, Spirit 142, Terracotta 142, TyphonChained 142",
+  "the_observation_that_matters": "a large share of Game.dll is content rather than mechanism. The VController families are per creature behaviour, so their bulk argues for driving them from data rather than porting each class"
+ },
+ "the_measurement_that_locates_the_work": {
+  "text_size": "Engine.dll 3.00 MB of code, Game.dll 6.03 MB of code",
+  "float_density": "counting movss, mulss and addss per kilobyte of code: Engine.dll 13.85, Game.dll 4.33",
+  "the_ratio": "the engine layer is about three times denser in scalar floating point than the game layer",
+  "what_that_implies": "the per pixel and per vertex work lives in the engine, so a hot loop interpreter penalty would be paid there. The game layer is mostly state transitions, table lookups and event handling, where the same penalty is invisible"
+ },
+ "where_detour_sits": {
+  "the_chain": "NavManager lives in Engine.dll. Its FindPath 0x150590 forwards to *(this+8), and the worker FUN_18010c6c0 calls findNearestPoly, findPath and findStraightPath through a query object at this+0x10",
+  "the_linkage": "Detour is statically linked inside Engine.dll. There are no dtNavMesh or dtStatus strings and no exported Detour symbols, and the earlier searches for Detour and Recast names returned zero, which is consistent with static linking rather than absence",
+  "the_answer": "Detour sits inside the engine layer, below NavManager and above nothing else. It is an implementation detail of the navigation service, not a peer of the game layer",
+  "the_consequence_for_the_split": "Detour belongs on the native side of any boundary. Exposing it to the script layer would put a per node graph search across the language boundary, which is the one place the crossing cost would actually show"
+ },
+ "the_environment_constraint_that_decides_the_rest": {
+  "no_cpp_toolchain": "there is no cl, g++, clang++, cmake or ninja on this machine, and no Visual Studio MSVC directory. A C++ build would need a toolchain installed first",
+  "what_is_present": "the dotnet SDK, Python 3 with numpy 2.3.5, and the C# compiler csc that this project has used throughout",
+  "why_this_matters": "the language split is not a free choice here. A C++ engine layer is the faithful answer architecturally, but it is not buildable today without an installation step"
+ },
+ "the_recommendation": {
+  "boundary_rule": "split on the same seam the game uses: everything that answers a pure numeric question goes native, everything that answers a game rule question goes script",
+  "native_side": "math kernels, rasterisation, skinning, terrain sampling, collision and the Detour navigation service. These are the 13.85 per kilobyte functions, and they are also the ones with stable, table shaped interfaces: take vectors in, give vectors out",
+  "script_side": "character and controller state machines, skill and item rules, spawn and AI decisions, UI and the action queue that this session already recovered as IdleAction and MoveToAction. These are the 4.33 per kilobyte functions, dominated by switches over enumerations",
+  "the_data_side": "the 350 templates and 28153 records in database.arz already drive much of the game layer. Reading them at runtime puts a lot of behaviour in data rather than code, which reduces how much has to be ported at all",
+  "concretely_today": "with no C++ toolchain, the near term split is native C# or numpy for the kernels the profiler actually flags, and Python for orchestration. That is a split on the same seam, implemented one tier lower than the ideal",
+  "what_would_upgrade_it": "installing a C++ toolchain moves the kernel layer from C# to C++ without changing the seam. That is the reason to state the seam in terms of responsibility rather than language"
+ },
+ "the_honest_caveats": {
+  "lua_is_not_a_useful_precedent": "both modules import lua51, but no .lua assets appear in the sampled archives and the lua_ symbols are library imports rather than a scripting surface the game leans on. I am not going to present the game as script driven on that basis",
+  "the_seam_is_my_judgement": "the module boundary and the float densities are measured. The recommendation about where to draw the line is an engineering judgement on top of those measurements, and is labelled as such",
+  "what_is_not_measured": "instruction level profiles of the shipped code were not taken, so the claim about which functions are hot at runtime rests on density and on the algorithmic shape of each layer, not on a profile"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-nav-architecture-20261113.json",
+  "docs/reverse-client/r1-pathfinding-is-detour-20261118.json",
+  "docs/reverse-client/r1-anim-state-machine-20261118.json"
+ ]
+}

@@ -1,0 +1,73 @@
+{
+ "schema": "grim-dynasty-r1-speed-from-database-v1",
+ "status": "NO NUMERIC VALUE RECOVERED. The mechanism that carries the movement speed is now established end to end, but the number itself lives inside LZ4-compressed database records whose container layout I could not finish decoding in this session. I am reporting that boundary rather than inventing a figure.",
+ "answer_in_one_line": "The game's run speed is attribute index 0x0E (14), populated from the characterRunSpeed field of a creature .dbr record. The field name and its index are proven from code; the default numeric value is behind an LZ4-compressed record I could not extract.",
+ "what_is_proven": {
+  "the_field_to_index_mapping": {
+   "evidence": "CharAttributeVal_RunSpeed::CharAttributeVal_RunSpeed at Game.dll 0x1800CDCD0",
+   "body": "*(char**)(this+0x40) = \"characterRunSpeed\"; *(char**)(this+0x48) = \"tagCharRunSpeed\"; *(undefined4*)(this+8) = 0xe;",
+   "meaning": "the field characterRunSpeed is bound to CharAttributeType 0x0E, decimal 14",
+   "independent_confirmation": "Character::GetRunSpeed 0x180069040 reads local_360, which is local_398+0x38, and 0x38/4 = 14. Two independent readings of the same code path give the same index, which is a strong cross-check"
+  },
+  "how_the_value_reaches_the_caller": {
+   "chain": [
+    "CharAttributeStore_Bio::Load 0x1800D09B0 builds a CharAttributeVal_RunSpeed, sets its name and index, then calls CharAttribute::LoadBaseTable",
+    "CharAttribute::LoadBaseTable 0x1800CAAF0 calls (*(LoadTable->vtable+0x88))(LoadTable, this->name, this+0x10), i.e. fetch the float list stored under the field name characterRunSpeed",
+    "CharAttributeStore_Bio::GetBaseValue 0x1800D10B0 walks a vector of CharAttributeVal* matching the requested index and returns the stored float, or 0.0 when absent",
+    "Character::GetRunSpeed 0x180069040 accumulates: base from index 14, plus a percentage, scaled by (local_190+1.0)*100.0, then reduced by the value at index 0x13 and clamped by CapAbsoluteRunSpeed"
+   ],
+   "important_consequence": "there is no numeric default in code. If a record omits characterRunSpeed the speed is 0.0, so the shipped number must exist in the .dbr data"
+  },
+  "walk_speed_is_a_different_thing": {
+   "evidence": "Character::GetWalkSpeed 0x18005D8A0 returns *(float*)(this+0x4630), initialised to 1.0f by the Character constructor 0x180052030 at rva 0x52DA2, the only write to that field in the whole module",
+   "reading": "1.0 is a multiplier on the same attribute, not a rate: a 2.556 unit tall character at 1.0 unit per second would need over eight seconds to cross one 8.0 unit cell"
+  }
+ },
+ "what_the_database_container_looks_like": {
+  "two_different_formats_in_the_shipped_assets": "*.arc files begin with the ASCII magic ARC followed by u16 fields; database.arz begins with 02 00 03 00 and is a different container entirely",
+  "header_fields_read_from_database_arz": {
+   "+0x00": "u16 2, u16 3 (a type and a version)",
+   "+0x04": "53208441, consistent with the compressed payload size",
+   "+0x08": "1342625, exactly the size of the trailing record-name block",
+   "+0x0C": "34180, the record count, confirmed by ArchiveTool listing 34180 records",
+   "+0x10": "54551066, the exact offset where the record-name block starts",
+   "cross_check": "54551066 + 1342625 = 55893691, and the name block does begin at 54551066, so these two fields are certainly size and offset of that block"
+  },
+  "records_are_LZ4_compressed": {
+   "evidence": "ArchiveTool.exe FUN_004113A0 calls LZ4_decompress_fast(src, dst, originalSize) and its failure path formats \"Error decompressing database record: %d\"",
+   "why_this_matters": "it explains why scanning database.arz for characterRunSpeed only ever finds the field-name table and never a value: the values are compressed"
+  },
+  "ArchiveTool_runtime_layout": {
+   "GetNumFiles 0x401C70": "returns (this+0x30 - this+0x2C) / 0x30, so entries are 48 bytes",
+   "GetFileEntry 0x401C90": "returns this+0x2C + index*0x30",
+   "entry fields used at run time": "+0x24 name length, +0x28 name pointer, both filled in memory after the file is read",
+   "header size": "0x800 bytes, verified against a literal sizeof(archiveHeader) comparison in FUN_00401CA0"
+  }
+ },
+ "what_was_tried_and_what_it_ruled_out": {
+  "string_scan_of_database_arz": "82998 length-prefixed strings parsed. characterRunSpeed occurs exactly once, inside the template field-name region, with no adjacent numeric value. Rules out the value being stored as a plain string",
+  "ArchiveTool_database": "ran to completion, printed (1/34180) Extracting ... for every record, exit 0, but wrote zero files to the target directory. So -database enumerates without materialising records here",
+  "ArchiveTool_extract": "does not complete for a single named record within ten minutes and writes nothing; it appears to want interactive input",
+  "direct_LZ4_attempt": "implemented the LZ4 block decoder and tried decoding at the first record's apparent data offset 82999 and at +-4; all attempts produced no valid stream, so that offset is not a compressed-record start",
+  "x86_ctypes_host": "wrote ArzDump.cs, compiled /platform:x86, loaded ArchiveTool.exe and resolved all four exports (ctor 0xf10a0, OpenRead 0xf12a0, GetNumFiles 0xf1c70, GetFileEntry 0xf1c90). Calling the constructor overflows the stack even with a 0x4000 scratch buffer, and skipping it raises inside OpenRead. The Archive class evidently needs state that a zeroed buffer does not provide",
+  "Game.dll_string_search": "Game.dll contains no database.arz, .arz or Archive.cpp strings, so the database is not opened by that module"
+ },
+ "the_most_likely_next_step": {
+  "primary": "finish the .arz header: the 12-byte-per-record table that FUN_00401DC0 reads with ReadFile(handle, buf, header[+0xC]*0xC) must contain, per record, the compressed offset, compressed size and uncompressed size. Finding its offset is the single missing fact. Candidates to test: an unread header field between +0x14 and +0x800, since the header is 0x800 bytes and only the first six dwords are identified",
+  "secondary": "a type-driven .dbr parser. The record-name block interleaves length-prefixed field names with values whose encoding depends on the field type from the template (string as length-prefixed text, float as 4 bytes, int as 4 bytes, bool as 1 byte). Walking it correctly requires the template definitions, which are the database/templates/*.tpl records in the same archive",
+  "tertiary": "call the exported LZ4 routines from a 32-bit host that can also construct a valid GAME::Archive. The export symbols are confirmed present and the LZ4 entry points are LZ4_decompress_fast and LZ4_decompress_safe"
+ },
+ "confidence": {
+  "field_name_is_characterRunSpeed": "very high: read directly from the constructor that binds name to index",
+  "index_is_14": "very high: two independent derivations agree",
+  "base_value_comes_from_the_dbr_record": "very high: LoadBaseTable fetches it by field name from the LoadTable",
+  "the_numeric_value_itself": "NOT RECOVERED. No figure is offered, because any figure here would be invented",
+  "what_I_can_say_about_magnitude": "only that a prior unrelated observation recorded a move of about 9.3 world units, and that hero01_run.anm loops in 25 frames at 30 fps (0.833 s), which would put a one-cell-per-loop run near 9.6 units per second. Both are inferences about magnitude, not recovered constants, and I am not presenting them as the answer"
+ },
+ "files_written": [
+  ".tooling/arz_decode.py (LZ4 block decoder plus name-table probe)",
+  ".tooling/ArzDump.cs (32-bit host that binds ArchiveTool exports)",
+  ".tooling/arz-entries.txt (not produced: the host faulted before writing)"
+ ],
+ "read_only_statement": "no game file was modified. database.arz was opened read-only; its sha256 before and after is 9e3532250cdb611a4cc989997c8f97fcec2d6c422063a845e6c43cd538c30603"
+}

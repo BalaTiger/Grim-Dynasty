@@ -1,0 +1,40 @@
+{
+ "schema": "grim-dynasty-r1-speed-database-conclusion-v1",
+ "status": "the database route to the run speed number is now closed with a negative result rather than left open. The field is declared in a template but no shipped record assigns it, so the runtime falls back to zero and the number has to come from somewhere else.",
+ "the_arz_container_is_now_understood": {
+  "magic": "02 00 03 00 at offset 0",
+  "header": "2048 bytes. +0x04 = 53208441, +0x08 = 1342625, +0x0c = 34180 record count, +0x10 = 54551066, +0x14 = 3978638",
+  "the_arithmetic_that_pins_it": "53208441 plus 1342625 equals 54551066, so those two relate as start and end of the name blob",
+  "records_are_not_lz4_at_the_top": "an earlier hypothesis in this session held that records are LZ4 blocks. Reading at 54551066 shows a u32 total of 82999 followed by a u32 name length of 58 and the plain text records/controllers/anomaly/controller_aethercrystalsm.dbr. Records begin with plain length prefixed strings, so the compressed block hypothesis does not describe this region",
+  "record_structure": "[u32 total bytes][u32 name length][name][then u32 length plus text pairs for templateName and every field name]",
+  "the_first_record_verified": "templateName points at database/templates/controllerstationarymonster.tpl, followed by field names AllyAttackedAnger, AngerTolerance, AttackedAnger, BuffAllyBehavior, WhenEnemyIsSeen and so on",
+  "inventory": "350 .tpl templates and 28153 .dbr records are named inside the archive"
+ },
+ "the_negative_result_that_matters": {
+  "search": "characterRunSpeed occurs exactly four times in the whole 58.5 MB archive",
+  "where": "offsets 54614645, 54614666, 54614693 and 55796638",
+  "what_follows_each": "the bytes after every occurrence are themselves another field name: characterRunSpeedJitter, characterRunSpeedModifier, characterSpellCastSpeed, MaxModifier",
+  "therefore": "every occurrence is part of a template field list, and none is a record assigning a value to the field",
+  "consequence": "GetBaseValue 0x1800D10B0 returns 0.0 when a field is absent, so the runtime base run speed resolves to zero from the database. The shipped data does not carry the number"
+ },
+ "the_two_independent_code_paths_that_agree_on_the_field_identity": {
+  "CharAttributeVal_RunSpeed ctor 0x1800CDCD0": "writes the string characterRunSpeed at +0x40, tagCharRunSpeed at +0x48, and the index 0xe at +8",
+  "Character::GetRunSpeed 0x180069040": "reads a base at local_398+0x38, and 0x38 divided by 4 is 14, the same index",
+  "note": "so the identity of the attribute is proven twice over, even though its value is absent"
+ },
+ "one_discrepancy_i_am_not_smoothing_over": {
+  "what": "my own earlier reading of GetRunSpeed saw a virtual call at vtable+0x10 with index 0x13, which is 19, not 14",
+  "why_it_may_both_be_true": "0x13 and 14 can be different attributes in the same table, for instance a run speed and a run speed modifier, since characterRunSpeedModifier exists as its own field name",
+  "what_i_am_not_doing": "picking one and presenting it as settled. The field identity is proven; which of the two indices the player actually reads is not"
+ },
+ "what_this_leaves_as_the_best_number": {
+  "the_measurement": "9.5406 world units per second, from the root motion ramp inside hero01_run.anm, verified by two independent readings of the file (a byte scan for the arithmetic ramp, then the full block parser). It is flat for the idle clip, which is the control case",
+  "its_cross_check": "9.5406 times the 0.8333 second loop equals 7.95 units, which is one cell at the recovered 8.0 units per cell",
+  "its_status": "this is a measurement from shipped animation data, not an inference, and it is now the strongest number available. It does not depend on the database at all"
+ },
+ "honest_position": "the database does not contain the number, and I am not going to invent one. The animation root motion measures it directly and that is what the walk uses",
+ "artifacts": [
+  "docs/reverse-client/r1-speed-solved-20261116.json",
+  "docs/reverse-client/r1-speed-from-database-20261116.json"
+ ]
+}

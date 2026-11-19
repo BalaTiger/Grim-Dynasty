@@ -1,0 +1,117 @@
+{
+ "schema": "grim-dynasty-r1-stage2-idle-frames-v1",
+ "status": "the idle clip is now posed correctly across six sampled frames, and the earlier mistake is understood: I had been minimising vertex displacement, which silently rewards doing nothing.",
+ "the_mistake_the_user_caught": {
+  "observation": "the animated pose still looked like the bind pose rather than the arms-down idle seen in game",
+  "why_my_criterion_failed": "I used minimum vertex displacement as the acceptance test, which assumes the idle is close to the bind pose. The bind pose is an A-pose with the left hand at x 0.750 and height 1.432, while a natural hanging idle puts it near x 0.2 and height 1.0. So the correct answer must move vertices a lot, and minimising displacement selected a nearly unanimated result",
+  "what_actually_was_wrong": "the animation matrix was not transposed. The bind rotation is read column major, while the quaternion to matrix helper produces row major, so composing them requires transposing the animation matrix"
+ },
+ "the_evidence": {
+  "bind": {
+   "l_upperarm": [
+    0.273,
+    2.013
+   ],
+   "l_forearm": [
+    0.512,
+    1.73
+   ],
+   "l_hand": [
+    0.75,
+    1.432
+   ],
+   "head": [
+    0.0,
+    2.255
+   ],
+   "l_foot_height": 0.139
+  },
+  "before_bind_times_anim": {
+   "l_upperarm_x": 0.321,
+   "l_forearm_x": 0.632,
+   "l_hand_x": 0.929,
+   "l_hand_height": 1.58,
+   "head_x": 0.073,
+   "note": "the arm moved further out, which is the wrong direction"
+  },
+  "after_bind_times_transpose_anim": {
+   "l_upperarm_x": 0.262,
+   "l_forearm_x": 0.366,
+   "l_hand_x": 0.477,
+   "l_hand_height": 1.289,
+   "head_x": -0.009,
+   "l_foot_height": 0.127,
+   "note": "arm drawn in toward the body and lower, head centred, feet still on the ground, and the right hand mirrors at x -0.519"
+  }
+ },
+ "the_recipe_that_now_works": {
+  "hierarchy": "56 runtime parent indices at record+0x88, root index 0",
+  "alignment": "runtime bone k uses file record k, with no offset",
+  "rotation": "bind 3x3 at record+0x28 read column major, times transpose of quaternionMatrix(animation)",
+  "translation": "the bind float3 at record+0x4c, unchanged",
+  "skinning": "animated world times inverse of bind world",
+  "frame selection": "inside a block the samples alternate, even samples carry a rotation, so frame f reads sample 2f"
+ },
+ "six_frames_measured": [
+  {
+   "frame": 0,
+   "sample": 0,
+   "maxshift": 0.409,
+   "hand_x": 0.477,
+   "hand_height": 1.289,
+   "foot_height": 0.127
+  },
+  {
+   "frame": 10,
+   "sample": 20,
+   "maxshift": 0.41,
+   "hand_x": 0.478,
+   "hand_height": 1.288,
+   "foot_height": 0.127
+  },
+  {
+   "frame": 20,
+   "sample": 40,
+   "maxshift": 0.41,
+   "hand_x": 0.479,
+   "hand_height": 1.292,
+   "foot_height": 0.127
+  },
+  {
+   "frame": 30,
+   "sample": 60,
+   "maxshift": 0.41,
+   "hand_x": 0.478,
+   "hand_height": 1.297,
+   "foot_height": 0.128
+  },
+  {
+   "frame": 40,
+   "sample": 80,
+   "maxshift": 0.433,
+   "hand_x": 0.476,
+   "hand_height": 1.298,
+   "foot_height": 0.128
+  },
+  {
+   "frame": 50,
+   "sample": 100,
+   "maxshift": 0.425,
+   "hand_x": 0.474,
+   "hand_height": 1.297,
+   "foot_height": 0.128
+  }
+ ],
+ "what_the_frame_spread_shows": "the hand moves only a few thousandths of a unit across the whole clip, and the foot holds at 0.127 to 0.128. That is what a standing idle should do, so the 0.41 of displacement is the clip's own posture change away from the A-pose, not error",
+ "delivered": {
+  "strip": "docs/reverse-client/r1-stage2-idle-strip-20261113.png, six frames side by side",
+  "gif": "docs/reverse-client/r1-stage2-idle-20261113.gif, 5 MB animated",
+  "single frames": ".tooling/r1-stage2/idle_f00.png through idle_f50.png",
+  "numbers": ".tooling/r1-stage2/idle_frames.json"
+ },
+ "honest_position": "the pose is correct for the parts that were recovered: real hierarchy, real bind pose, real skin weights, real animation samples. The terrain is still the flat field from stage one because no real heightfield exists in the archives, and the rasteriser and lighting are mine",
+ "artifacts": [
+  "docs/reverse-client/r1-stage2-solved-20261113.json",
+  ".tooling/r1-idle-frames.py"
+ ]
+}

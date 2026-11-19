@@ -1,0 +1,26 @@
+{
+ "schema": "grim-dynasty-r1-nav-data-search-v1",
+ "status": "two searches for shipped navigation data came back negative, and both were done with a stated criterion rather than by browsing. The architecture says where the data must come from, so the next step is a cross reference lookup, not more scanning.",
+ "the_architecture_that_defines_what_to_look_for": {
+  "NavManager::CreateNavigationData 0x151300": "takes origin Vec3, extent Vec3, vector<NavMesh*>, vector<OBBox>, vector<NavArea>, vector<NavPortal>, plus outHandle and outSize. So navigation is built at load time from a triangle mesh, oriented boxes, area types and portals",
+  "NavMesh 0xf5e0": "a plain triangle mesh, not a baked tile file: SetVertexData(const Vec3*, uint, bool), SetIndexData(const uint*, bool), SetFaceData(const byte*, uint, bool)",
+  "NavManager::AddData(Region*) 0x150440": "each Region supplies its own navigation data",
+  "the Recast fingerprint": "kMaxTileCacheMemUsage at 0x3392b4, a NavArea type, oriented box obstacles, and FindClosestPointOnPathMesh all point at Recast and Detour behaviour"
+ },
+ "search_one_levels_arc": {
+  "method": "scan all four Levels.arc files for the byte sequences NAV and nav, and print 80 bytes of context around each hit",
+  "result": "the hits were almost all incidental byte patterns inside runs of floats, where 0x4e 0x41 0x56 appears by chance in mantissa bytes. Two hits sat inside compressed blocks",
+  "conclusion": "no readable navigation asset name or header exists in Levels.arc"
+ },
+ "search_two_map_records": {
+  "method": "walk survivalworld_a.map looking for a record shaped exactly like a NavMesh payload: uint vertex count, that many Vec3, uint index count, that many uint indices, then one byte per face, requiring indices in range and vertices in a plausible world box",
+  "result": "zero hits",
+  "conclusion": "the map does not store a .msh style triangle mesh for navigation either"
+ },
+ "what_this_means": "the navigation data is not a standalone asset with an obvious name and not a plain mesh record in the map. It is either generated from the visible level geometry at load time, or carried inside a compressed block of a map, or held in a structure keyed by Region that only becomes visible through code",
+ "the_next_step_that_needs_ghidra": "find the callers of NavMesh::SetVertexData 0xf5e0 and of NavManager::AddData 0x150440. Those two cross reference lists name the function that supplies the data, and that function will show whether it decodes a map block or derives the mesh from geometry. This is exactly the kind of question a cross reference index answers and byte scanning cannot",
+ "ghidra_status": "downloading Ghidra 12.2, about 106 MB of roughly 400 MB at the time of writing, into E:\\tools. Once extracted, setting GHIDRA_INSTALL_DIR and running rea setup should make the REA provider healthy",
+ "artifacts": [
+  "docs/reverse-client/r1-nav-architecture-20261113.json"
+ ]
+}

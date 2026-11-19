@@ -1,0 +1,43 @@
+{
+ "schema": "grim-dynasty-r1-nav-architecture-v1",
+ "status": "the navigation architecture is identified from the export table alone, before any disassembly. It is a Recast/Detour style build at load time, fed from a plain triangle mesh asset.",
+ "the_classes": {
+  "NavManager": "singleton, 51 exports, initialised with NavManager::Initialize 0xce80 and reached through Singleton<NavManager>::Get 0x1c510",
+  "ImpassableData": "57 exports, holds a boolean buffer of blocked cells. GetImpassableBuffer 0xaa6c0 returns it, AddBox and AddEntity add blockers, RenderPathMesh draws the result"
+ },
+ "the_query_surface_that_matters_for_this_task": {
+  "FindPath 0x150590": "bool FindPath(const WorldVec3& start, const WorldVec3& end, float, Vec3*, uint*, float*, vector<WorldVec3>*, Vec3*, bool). This is the path the player click goes through",
+  "FindClosestPointOnPathMesh 0x150a40": "turns an arbitrary clicked point into the nearest point actually on the walkable surface, returning a NavResult",
+  "IsPointOnPathMesh 0x150970": "tests whether a point is walkable at all",
+  "FindStraightMovePoint 0x150560": "checks whether a straight line is walkable, which is the shortcut test a steering system uses before asking for a full path",
+  "IsBlocked 0x1505f0": "point plus radius blocked test",
+  "AddDynamicObstacle 0x150da0 / 0x150f10 / 0x150fa0": "register an entity, an oriented box, or a sphere as an obstacle and return a handle",
+  "RemoveDynamicObstacle 0x151010": "release that handle"
+ },
+ "the_object_movement_surface": {
+  "AddObject 0x151020": "register an entity for path following",
+  "MoveObject 0x151130": "bool MoveObject(Entity*, const Vec3&), asks the nav system for movement toward a point",
+  "StopObject 0x151150": "stop following",
+  "ResetObject 0x151060": "clear its path state",
+  "Update 0x151180": "Update(int), the per frame tick"
+ },
+ "the_asset_side": {
+  "NavMesh 0xf5e0 onwards": "a plain triangle mesh, not a baked navmesh binary:",
+  "SetVertexData 0xf5e0": "SetVertexData(const Vec3*, uint count, bool)",
+  "SetIndexData 0xf5f0": "SetIndexData(const uint*, bool)",
+  "SetFaceData 0xf600": "SetFaceData(const byte*, uint, bool), one byte per face carrying the area type",
+  "CreateNavigationData 0x151300": "NavManager::CreateNavigationData(const Vec3& origin, const Vec3& extent, const vector<NavMesh*>&, const vector<OBBox>&, const vector<NavArea>&) builds the runtime structure from those pieces"
+ },
+ "the_recast_fingerprint": {
+  "why_this_is_recast_style": "the presence of kMaxTileCacheMemUsage at 0x3392b4, a NavArea type, oriented box obstacles, and a closest point on path mesh query are the classic Recast and Detour surface",
+  "consequence_for_reimplementation": "the shipped data is a walkable triangle mesh plus per face area bytes plus obstacle boxes, and the tiled structure is built at load time. So the reverse engineering target is the asset, not a baked tile file"
+ },
+ "the_confirmation_of_the_users_hypothesis": {
+  "what_the_user_said": "dash skills imply collision and navmesh working together",
+  "what_the_exports_show": "AddDynamicObstacle takes an Entity or an OBBox, and Entity::CreatePathObstacles and Entity::RemovePathObstacles exist alongside ImpassableData::AddEntity. Collision shapes and path blocking are the same system, which is exactly why a dash can cross blocked cells while walking cannot"
+ },
+ "next_step": "find the mesh asset that feeds SetVertexData. Candidate names are .nav, navmesh, or a mesh inside a region file, and the archive should be searched for a triangle mesh with a per face byte array",
+ "artifacts": [
+  "docs/reverse-client/r1-nav-architecture-20261113.json"
+ ]
+}

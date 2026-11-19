@@ -1,0 +1,46 @@
+{
+ "schema": "grim-dynasty-r1-recast-pipeline-solved-v1",
+ "status": "the Recast to Detour pipeline now works and is deterministic: 15 out of 15 runs on identical input, with correct paths that bend around the carved obstacles. Two concrete bugs were the whole cause, and both were mine, not Recast's.",
+ "the_two_root_causes": {
+  "one_triangle_winding": "corners are 0=(x0,z0) 1=(x0,z1) 2=(x1,z1) 3=(x1,z0). With the order (0,2,1) the cross product is (0,-1,0), a downward normal, and rcMarkWalkableTriangles only marks a triangle walkable when norm[1] exceeds cos(slope). Every triangle therefore failed and nothing entered the heightfield. The correct order is (0,1,2), which gives (0,1,0)",
+  "two_uninitialised_triangle_flags": "rcMarkWalkableTriangles writes area ids only for the triangles that pass the slope test and leaves the rest untouched. The buffer was allocated with new[] and never zeroed, so the failing entries held junk. That is what made the run to run behaviour look random: six spans one run, eighty nine the next, from the same input. Zeroing the buffer turned the randomness into a consistent zero, which is what made the winding bug visible at all",
+  "the_slope_angle_that_hid_behind_them": "an angle of zero makes the threshold exactly 1.0, and a unit normal's Y component cannot exceed 1.0, so even flat ground can never pass. 45 degrees is required to accept horizontal surfaces. This looked like a fix when it moved the success rate from four in fifteen to ten in fifteen, but it was only masking the winding error"
+ },
+ "the_evidence_that_pinned_each_one": {
+  "winding": "by hand: e1 = (0,0,1), e2 = (1,0,1), e1 cross e2 = (0,1,0) upward, versus (0,2,1) giving (0,-1,0)",
+  "uninitialised_flags": "zeroing the buffer changed the result from six spans and occasional success to zero spans and uniform failure. A change that makes a bug deterministic is the bug surfacing, not a regression",
+  "the_span_counter": "rcGetHeightFieldSpanCount only counts spans whose area is not RC_NULL_AREA, so a span count lower than the raw span count means the rasteriser stored the geometry but the area was null. Raw spans 106 with a compact count of 6 pointed straight at the area path",
+  "the_pipeline_stage_prints": "hf 11x11 spans 106, then chf spanCount 106, contours nconts 4, polygon mesh 12 verts and 8 polys, which is a monotone chain from rasteriser to polygon mesh"
+ },
+ "the_verified_behaviour": {
+  "stability": "15 of 15 on identical input",
+  "the_queries": {
+   "(-3,-3) to (3,3)": "corridor 4, five waypoints, length 11.16, bending around both carved boxes",
+   "(-3,-3) to (-3,3)": "corridor 3, two waypoints, length 6.00, a straight line because that side is clear",
+   "(-4,0) to (4,0)": "corridor 3, four waypoints, length 9.71, bending around the lower box",
+   "(0,-4) to (0,4)": "corridor 3, four waypoints, length 10.85, bending around the left box",
+   "(-3,-3) to (-3.4,-3.2)": "corridor 1, two waypoints, length 0.45. A short click still produces a short walk to the exact clicked point, which is the behaviour that made the earlier A* demo look wrong when it collapsed to zero length",
+   "(2,2) to (2,2)": "corridor 1, one waypoint, length 0"
+  },
+  "why_this_matters_for_fidelity": "findStraightPath keeps the clicked position as the final waypoint rather than snapping to a cell centre, so a near click walks a short distance. That is exactly the discrepancy reported against the A* demo, now produced by the shipped algorithm instead of approximated"
+ },
+ "the_full_recipe": {
+  "step_1": "rcCreateHeightfield over the grid extent with cs = ch = 1 in cell space",
+  "step_2": "emit one quad per walkable cell, corners in order (x0,z0) (x0,z1) (x1,z1) (x1,z0), split as (0,1,2) and (0,2,3) so normals point up",
+  "step_3": "zero the triangle area buffer, then rcMarkWalkableTriangles with a slope angle of 45 degrees and rcRasterizeTriangles with a merge threshold of 1",
+  "step_4": "rcBuildCompactHeightfield with walkableHeight 2 and walkableClimb 1, in ch units",
+  "step_5": "optional rcErodeWalkableArea",
+  "step_6": "rcBuildLayerRegions with border 0 and minRegionArea 0. A non zero minRegionArea deletes small regions outright and produced npolys 0 on a scattered plate",
+  "step_7": "rcBuildContours with maxError 1.3 and maxEdgeLen 12. An edge length of 4 was too small for one unit cells",
+  "step_8": "rcBuildPolyMesh with nvp 4",
+  "step_9": "overwrite poly flags to DT_POLYFLAGS_WALK and lift any zero area, because rcBuildPolyMesh leaves flags at zero and dtQueryFilter::passFilter tests poly->flags against the include flags, so a zero flag rejects every polygon",
+  "step_10": "dtCreateNavMeshData, then the recovered three call sequence"
+ },
+ "what_this_closes": "option A is now done. Real Recast builds the tile and real Detour answers findNearestPoly, findPath and findStraightPath, with the game's capacities of 0x400 and 0x800. No hand built Detour parameters and no bespoke container writer remain in the path",
+ "what_remains": "wiring this into the interactive window, replacing the Python A* plus string pull with a call into this pipeline. That is mechanical now that the pipeline is deterministic",
+ "artifacts": [
+  ".tooling/recast_cli.cpp",
+  ".tooling/recast_cli.exe",
+  "docs/reverse-client/r1-three-steps-result-20261118.json"
+ ]
+}

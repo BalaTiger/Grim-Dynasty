@@ -1,0 +1,37 @@
+{
+ "schema": "grim-dynasty-r1-detour-embedded-ok-v1",
+ "status": "real Detour now compiles and runs on this machine with no Visual Studio, and the recovered three step sequence executes end to end. Option A is available.",
+ "what_was_done": {
+  "source": "recastnavigation main branch, 2.7 MB zip from GitHub. Detour is 7 cpp files in Detour/Source: DetourAlloc, DetourAssert, DetourCommon, DetourNavMesh, DetourNavMeshBuilder, DetourNavMeshQuery, DetourNode",
+  "compiler": "zig 0.17.1 at E:/tools/zig-x86_64-windows-0.17.1. The download is a single zip carrying its own clang and lld, so no Visual Studio, no MSVC, no MinGW is needed",
+  "artifact": "detour.lib, 445.6 KB, built from the 7 objects. A hand written C++ probe also links the sources directly and produces detour_probe.exe at 462 KB"
+ },
+ "the_run_that_proves_it": {
+  "navmesh": "33 walkable cells out of a 6x6 grid with three cells blocked, 49 shared vertices, built with the same rule the game uses: one quad per walkable cell, corners shared, one area byte per face",
+  "dtCreateNavMeshData": "returns true, 5044 bytes of tile data",
+  "mesh_init_addTile": "both return 0x40000000, which is DT_SUCCESS. addTile yields tileRef 64",
+  "query_init": "0x40000000 with maxNodes 1024",
+  "findNearestPoly": "start ref 65 at (0.50,0.00,0.50), end ref 84 at (5.50,0.00,5.50). This is the function the game calls at FUN_1802610f0",
+  "findPath": "returns 0x40000000 with a corridor of 3 polygons. This is FUN_180261cb0, which the game calls with maxPath 0x400",
+  "findStraightPath": "returns 0x40000000 with 3 waypoints: (0.5,0,0.5), (2.0,0,1.0), (5.5,0,5.5). The middle waypoint is the corner it pulled around the blocked cells, which is the visible behaviour my grid A* plus string pull was approximating"
+ },
+ "the_practical_costs_found": {
+  "must_use_zig_cxx": "zig cc cannot build these files: DetourNavMesh.cpp and DetourNavMeshQuery.cpp include <new> and fail with 'new file not found' under zig cc because no C++ standard library is on the include path. zig c++ works",
+  "one_source_at_a_time": "zig cc -c with several sources at once fails with 'coff does not support linking multiple objects into one'. Compiling each file separately, or letting zig c++ drive the whole link in one command, both work",
+  "zig_ar_needs_explicit_names": "zig ar rcs detour.lib *.o fails with 'Invalid argument' because the shell glob is not expanded. Passing the object names explicitly works",
+  "api_differs_from_my_first_guess": "there are no static create and destroy methods. Allocation is dtAllocNavMesh, dtAllocNavMeshQuery, dtFreeNavMesh, dtFreeNavMeshQuery. findPath takes (path, int* pathCount, const int maxPath) and findStraightPath takes (straightPath, flags, refs, int* straightPathCount, maxStraightPath, options), so the count is a pointer before the capacity",
+  "a_mistake_i_caught": "dtCreateNavMeshData returns bool in this version, not dtStatus. I first stored it in a dtStatus and tested it with dtStatusSucceed, whose DT_SUCCESS is 1u << 30. The true returned by a successful build therefore compared as a failure and the probe printed FAILED while the mesh had in fact been built. The run above is after the fix"
+ },
+ "what_this_changes": {
+  "option_a_is_open": "a real Detour can be compiled here, so the navigation service can be the shipped implementation rather than my A* approximation",
+  "the_boundary_is_now_concrete": "Detour is C++, needs zig c++, and lands on the native side exactly as the earlier architecture analysis predicted, since it sits inside the engine layer below NavManager",
+  "what_it_does_not_give_yet": "this proves compilation and the three step query sequence. It does not yet replace the demo's pathfinding. Wiring it in needs a small extern C shim so the rest can call it, and the mesh has to be fed the game's own navmesh quads rather than my test grid"
+ },
+ "artifacts": [
+  ".tooling/recast/recastnavigation-main",
+  ".tooling/recast/build/detour.lib",
+  ".tooling/recast/build/detour_probe.exe",
+  ".tooling/detour_probe.cpp",
+  ".tooling/bench-zig.zig"
+ ]
+}

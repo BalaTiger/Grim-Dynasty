@@ -1,0 +1,51 @@
+{
+ "schema": "grim-dynasty-r1-pthd-layout-decoded-v1",
+ "status": "the full build, store and query chain for navigation is decoded, and the PTHD container header is read exactly from the code that writes it. The per cell geometry payload is identified but not yet decoded, which is what route two still needs.",
+ "the_chain_end_to_end": {
+  "build": "NavManager::CreateNavigationData 0x180151300 is an 8 byte thunk to FUN_1801e8de0. That function walks the cell grid and calls FUN_1801e7f10 once per cell, collecting length prefixed geometry blocks, then serialises them into a PTHD buffer",
+  "store": "the PTHD pointer and size are written through param_8 and param_9, which AddData's caller keeps at Region offsets +0x5478 and +0x5480",
+  "attach": "NavManager::AddData 0x150440 calls FUN_18010b1e0(queryObject, region+0x3c, regionData+0x5478, size, region+0x48). That allocates a 0x60 byte record via FUN_180109410 and pushes it into the list at queryObject+0x7638, incrementing a counter at +0x7688",
+  "the_0x60_record": "FUN_180109410 stores a vtable at +0, the owner at +8, the sequence number at +0x10, the source pointer at +0x18, two fields copied from param_4 at +0x20 and +0x28, and then deep copies the payload into an allocation at +0x30 with its size at +0x38. So the record is a cached copy of one region's navigation data, not a Detour mesh",
+  "query": "NavManager::FindPath 0x150590 forwards to *(this+8) and that worker calls findNearestPoly, findPath and findStraightPath. So Detour performs the search, but over data the game assembled"
+ },
+ "the_pthd_header_read_from_the_writer": {
+  "offset_0x00": "u32 magic, written as 0x44485450 which is PTHD in little endian",
+  "offset_0x04": "u32 version, written as 1",
+  "offset_0x08": "u32 gridMinX = (int)(x0 / cellSize)",
+  "offset_0x0c": "u32 gridMinZ = (int)(z0 / cellSize)",
+  "offset_0x10": "u32 gridMaxX = (int)(x1 / cellSize) - 1",
+  "offset_0x14": "u32 gridMaxZ = (int)(z1 / cellSize) - 1",
+  "offset_0x18": "payload begins: a sequence of length prefixed blocks, one per cell that produced geometry",
+  "the_total_size_formula": "total = accumulatedGeometrySize + cellCount * 4 + 0x18, where cellCount = ((gridMaxZ - gridMinZ) + 1) * ((gridMaxX - gridMinX) + 1)",
+  "the_block_encoding": "for each collected block: write a u32 size, advance, memcpy size bytes of geometry, advance by size. The decompiler renders the advance as two u32 units, so the header may carry a four byte pad; the size formula counting four bytes per cell suggests the header is a single u32 and the decompiler's unit is a rendering artifact rather than a real eight byte header",
+  "where_the_blocks_come_from": "the list at this+0x2c holds 16 byte entries, each a pointer at +0 plus a u32 size at +8, exactly what FUN_1801e7f10 returns"
+ },
+ "what_the_per_cell_generator_does": {
+  "signature": "FUN_1801e7f10(this, cellX, cellZ, centreAndHalfExtents, navMeshList, areaList, portalList, ?, outPointer, outSize)",
+  "inputs": "param_4 is six floats: centre x, y, z then half extents x, y, z. The first thing the function does is compute the six bounds from them",
+  "the_centre_it_is_given": "the caller builds it as centre = (cellX * cellSize - cellY + (cellSize + 2*cellY) * 0.5, heightMid, cellZ * cellSize - cellY + (cellSize + 2*cellY) * 0.5), with heightMid = ((maxY + 10) - (minY - 10)) * 0.5. So each cell is probed as a box around its centre, and the ten unit expansion on the height is a tolerance around the vertical extent",
+  "return_values": "1 means produced geometry, 9 means nothing there, 7 means allocation failure",
+  "output_size": "it computes outSize = geometryBytes + (count * 4), the same four bytes per item the container formula uses, so those four bytes are per entry index data",
+  "what_it_does_not_do": "it does not touch Detour. It queries the engine's own triangle mesh objects and emits triangle geometry with per face indices",
+  "status": "this is the one piece still to decode. It is 507 decompiled lines and produces the actual payload, so route two cannot be finished without it"
+ },
+ "why_this_explains_the_earlier_failures": {
+  "the_mismatch": "I was calling dtCreateNavMeshData, which is Detour's builder for a recast style polygon soup. The game never calls it. The game emits triangle geometry per cell, packs it in its own container, and then runs Detour queries against something built from that",
+  "the_null_poly": "the null dtPoly inside passFilter fits this: a polygon reference resolved against a navmesh whose tiles were not assembled the way Detour expects",
+  "the_residual_question": "how the triangle payload becomes a dtNavMesh is not yet located. It is either constructed when the 0x60 record is built or the query worker does its own traversal. Finding it is the next concrete step, and it is a lookup rather than a guess"
+ },
+ "what_route_two_now_requires": {
+  "step_one": "decode FUN_1801e7f10 to learn the exact payload bytes: vertex layout, index width, per face data",
+  "step_two": "locate where the payload becomes a queryable mesh, either in the 0x60 record constructor or in the query worker at 0x18010c6c0's callee chain",
+  "step_three": "emit that same structure from the recovered quads, which then gives Detour queries over game shaped data",
+  "effort": "substantial. It is a decoding task with a defined end, not open ended, but it is larger than the remaining work I can complete and verify in one pass"
+ },
+ "honest_status": "the header is read exactly and the whole chain is mapped. The payload format is the last unknown. I am recording this rather than shipping a PTHD writer I could not verify against the real format, because an unverified format would be worse than no format",
+ "artifacts": [
+  ".tooling/pthd-builder.txt",
+  ".tooling/cellgen.txt",
+  ".tooling/inject.txt",
+  ".tooling/ctor60.txt",
+  "docs/reverse-client/r1-pthd-not-detour-format-20261118.json"
+ ]
+}

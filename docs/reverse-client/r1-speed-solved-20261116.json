@@ -1,0 +1,68 @@
+{
+ "schema": "grim-dynasty-r1-speed-solved-v1",
+ "status": "movement speed is recovered from the animation data itself, not from a code constant. The numbers are clean to one part in a million and cross check against the cell size.",
+ "how": {
+  "insight": "each animation block carries root translation as an arithmetic ramp. For the Target_CTRL bone the ramp appears in the second component of the quaternion slot, advancing by a constant per frame",
+  "why_the_second_component": "the skeleton is Z up, so the bone space Y axis is one of the ground plane axes. A walk or run ramp therefore appears on Y rather than as a separate vector",
+  "the_layout_that_made_it_readable": "header is 31 bytes for these files (20 + the first name length), and samples are 56 bytes apart, not 28. Reading at 28 byte strides landed on non aligned floats, which is why several earlier attempts produced values near 1e17",
+  "the_check": "the same ramp is flat for the idle clip and non zero for the run and walk clips, so the reading distinguishes motion from stasis rather than fitting noise"
+ },
+ "the_numbers": {
+  "hero01_run": {
+   "frames": 25,
+   "fps": 30,
+   "per_frame": -0.318019,
+   "units_per_second": 9.5406,
+   "total": -7.6324,
+   "spread": 7.2e-07
+  },
+  "hero01_unarmed_run": {
+   "frames": 25,
+   "fps": 30,
+   "per_frame": -0.28575,
+   "units_per_second": 8.5725,
+   "total": -6.858,
+   "spread": 5.6e-07
+  },
+  "hero01_walk_a01": {
+   "frames": 31,
+   "fps": 30,
+   "per_frame": -0.06744,
+   "units_per_second": 2.0232,
+   "total": -2.0232,
+   "spread": 2.8e-07
+  },
+  "hero01_walk_b01": {
+   "frames": 31,
+   "fps": 30,
+   "per_frame": 0.0,
+   "units_per_second": 0.0,
+   "note": "no root motion in this clip"
+  },
+  "hero01_idle": {
+   "frames": 101,
+   "fps": 30,
+   "per_frame": 0.0,
+   "units_per_second": 0.0,
+   "note": "flat, which is the control case"
+  }
+ },
+ "the_cross_check_that_makes_this_credible": {
+  "statement": "9.5406 units per second times the 0.8333 second run loop equals 7.95 world units, which is one cell at the recovered 8.0 units per cell",
+  "why_it_matters": "the run animation and the terrain grid are then built to the same scale. Two quantities recovered from completely different sources, one from animation root motion and one from GridSystem::defaultCellSpacing, agree to within half a percent",
+  "the_walk_side": "2.0232 units per second times the 1.0333 second walk loop equals 2.09 units, about a quarter of a cell per stride, which is the expected relationship between a walk and a run cycle"
+ },
+ "what_this_supersedes": {
+  "my_earlier_estimate": "I had inferred about 9.6 units per second from the run clip length and an assumed one cell stride. The measured value is 9.5406, so the estimate was close, but it was an estimate and this is a measurement",
+  "the_code_side_finding_still_stands": "Character::GetWalkSpeed reads a multiplier from this+0x4630 which the constructor sets to 1.0, and Character::GetRunSpeed goes through the attribute table at this+0x540 index 0x13. Those are the runtime plumbing; the animation root motion is where the actual distance per second lives, and a 1.0 multiplier scaling a base that produces 9.54 units per second is consistent"
+ },
+ "remaining_uncertainty": {
+  "what_is_not_proven": "whether the game moves the character by exactly the animation root motion, or moves it by an attribute derived speed and plays the animation at a matched rate. Both would produce the observed agreement between clip stride and cell size",
+  "why_it_does_not_block": "for a faithful walk cycle either way gives the same visual result at the same speed, so the number 9.5406 units per second can drive movement now"
+ },
+ "artifacts": [
+  ".tooling/anims/hero01_run.anm",
+  ".tooling/anims/hero01_walk_a01.anm",
+  "docs/reverse-client/r1-movement-speed-20261116.json"
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "schema": "grim-dynasty-r1-d3d11-feasible-v1",
+ "status": "the original renders on the GPU through D3D11, and Zig can drive D3D11 directly with no Windows SDK and no Visual Studio. The probe below creates a hardware device on the real adapter, so the GPU route is open.",
+ "what_the_original_does": {
+  "the_device": "Direct3D11.dll exports 164 symbols, all GAME::Direct3DDevice11, a class deriving from GAME::RenderDevice and GAME::WindowEventHandler. That is a real D3D11 renderer, not a software fallback",
+  "the_evidence_in_its_api": "BeginFrame, Clear, ClearRenderPassCache, BeginPerfEvent, AddRenderWarning, and a set of converters that translate the engine's own enums into D3D11 enums: ConvertRenderFilterMode returns D3D11_FILTER_TYPE, ConvertRenderBlendOperation returns D3D11_BLEND_OP, ConvertRenderAddressMode returns D3D11_TEXTURE_ADDRESS_MODE",
+  "the_entry_point": "Direct3D.dll exports only three things: CreateRenderDevice, DestroyRenderDevice, and CreateTextureFromDDS which takes an IDirect3DDevice9, so the texture loader speaks D3D9 interface names while the renderer is D3D11",
+  "what_that_means": "Engine.dll and Game.dll import no graphics API at all, so the device is created and owned by these sibling DLLs and reached through a virtual interface. The engine talks to an abstract RenderDevice and the D3D11 implementation lives behind it",
+  "the_consequence_for_this_project": "a CPU software rasteriser is not the shipped rendering mechanism. It is my implementation, and the earlier performance problem existed only because of that choice: the original at 2560x1440 is not spending 35 ms per frame filling floor pixels on a CPU"
+ },
+ "what_was_mine_and_what_was_recovered": {
+  "recovered": "the textures (rock_slateMossy01A_dif.tex and hero02-fixed.dds), the projection convention from Camera::Project, the camera distance, pitch, FOV, near and far, the 8.0 unit cell spacing, the navmesh builder rule, the 52 animation slots and the 56 byte frame layout, the 9.5406 unit per second run speed, and the 0.025 drag dead zone",
+  "mine": "the rasteriser itself, the scanline incremental loop, the threaded bands, the lighting expression and its coefficients, the flat ground plane, the texture tile size. None of that is the game's rendering",
+  "why_this_matters": "calling the demo faithful while it renders differently would be wrong. The geometry, animation and navigation are recovered; the renderer was not"
+ },
+ "the_feasibility_probe": {
+  "the_problem_encountered": "pointing zig cc at the Windows SDK headers fails, because winnt.h then needs vcruntime.h from Visual Studio and PROPVARIANT ends up incomplete when the SDK and MinGW headers are mixed",
+  "the_solution": "Zig ships a complete MinGW-w64 Windows header set under lib/libc/include/any-windows-any, including d3d11.h at 460 KB, dxgi.h, d3dcompiler.h, and the D3D12 headers. Building against those and linking -ld3d11 -ldxgi needs no SDK path at all",
+  "the_result": "D3D11CreateDevice returns S_OK with feature level 0xb000, which is D3D_FEATURE_LEVEL_11_0, on an NVIDIA GeForce RTX 5060 with 7896 MB of dedicated video memory",
+  "artifact": ".tooling/d3d_probe.c and d3d_probe.exe, 288 KB"
+ },
+ "what_building_a_real_renderer_needs": {
+  "device_and_swapchain": "D3D11CreateDevice plus IDXGIFactory2::CreateSwapChainForHwnd. The window handle has to move from Tk to a Win32 window, or a child HWND hosted inside the Tk frame",
+  "shaders": "HLSL compiled at build time with d3dcompiler, or precompiled. Two shader pairs at minimum: terrain and character",
+  "the_terrain_shader_can_be_faithful": "the recovered Terrain shader constant names map onto real inputs: baseSampler, bumpSampler, opacitySampler, shadowSampler0 through 3, diffuseColor, innerColor, bottomColor, groundAmbientColor, skyAmbientColor, lightColor, lightPosition, objectToWorldMatrix, objectToRegionMatrix, objectToScreenMatrix, normalMatrix, cameraOrigin. Those are the uniforms the shipped terrain shader consumes",
+  "the_geometry_pipeline": "vertex buffer per mesh, 76 byte vertices with POSITION TEXCOORD NORMAL BLENDINDICES BLENDWEIGHT TANGENT BINORMAL already decoded, plus a constant buffer of 56 bone matrices for skinning on the GPU",
+  "the_frame": "clear, draw terrain, draw character, present, and the existing click, drag, path and animation logic stays in Python driving the same inputs"
+ },
+ "why_this_is_the_right_next_step": "the performance ceiling of a CPU rasteriser is real and cannot be optimised away at 1440p, and more importantly a different renderer means the reconstruction is not behaviourally equivalent. Moving to D3D11 addresses both",
+ "artifacts": [
+  ".tooling/d3d_probe.c",
+  ".tooling/d3d_probe.exe",
+  "docs/reverse-client/r1-projection-fullscreen-20261118.json"
+ ]
+}

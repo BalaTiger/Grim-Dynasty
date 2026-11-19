@@ -1,0 +1,38 @@
+{
+ "schema": "grim-dynasty-r1-d3d11-step3-character-v1",
+ "status": "the character now renders on the GPU with skinning, centred correctly at 98 by 210 pixels. Three data bugs were found and fixed on the way, all mine, all in the export rather than in the shader.",
+ "what_was_added": {
+  "shaders": ".tooling/character.hlsl, a vertex skinning pair. Four influences per vertex, weighted sum of skin matrices, then the same hemispheric ambient plus one directional lobe as the terrain so the figure sits in the same light as the floor",
+  "bone_storage": "the 56 skin matrices arrive in a StructuredBuffer rather than a constant buffer, because they are indexed per vertex by blend index and 56 matrices of temporary per draw state do not need to be constant buffer state",
+  "vertex_layout": "48 bytes of the shipped 76, reinterleaved as position, normal, uv, blend indices, blend weights. Tangent and binormal at +52 and +64 exist in the file but are unused because this pass has no normal mapping yet",
+  "export": ".tooling/export-character.py writes char_verts.bin, char_idx.bin, char_anim.bin and char_rgba.bin. The bone chain, animation sampling and bind pose maths stay in Python because they are already verified there; only their results cross over"
+ },
+ "the_three_export_bugs": {
+  "one_stride_declared_48_written_52": "position 12 plus normal 12 plus uv 8 plus blend indices 4 plus weights 16 is 52 bytes, and the header declared 48. Every record after the first was read shifted, which is what produced bone indices of 255 and made the CPU side of the check raise IndexError. Declaring the true stride fixed both symptoms at once",
+  "two_bone_indices_out_of_range": "the mesh stores raw indices in the 0..26 range referring to a separate bone table. Unmapped raw indices were written straight into the vertex, pointing past the end of a 56 entry array. The exporter now remaps every index and raises if any slot exceeds 55",
+  "three_weights_not_normalised": "4624 of 5486 vertices had weights that did not sum to one. The CPU path divides by the accumulated weight so it never noticed; a shader summing weighted matrices without dividing would scale those vertices and spread the figure. The exporter now normalises, and the check reports zero deviations"
+ },
+ "the_verification_method_that_worked": {
+  "what_failed": "classifying pixels as ground or not by colour gave a bounding box covering the whole screen, because the slate texture contains many colours that the classifier counted as non ground. That looked like a broken figure and was actually a broken test",
+  "what_worked": "a toggle that skips the character draw, then a diff of two captures. Identical camera, identical frame, so anything that differs is the figure",
+  "the_result": "1839 differing samples, bounding box x 1238 to 1336 and y 604 to 814, centre (1287, 709) against a screen centre of (1280, 720). A 98 by 210 pixel figure, centred and slightly above middle, which is the size expected for a 2.55 unit tall character at the recovered camera distance of 15",
+  "the_lesson": "a colour classifier was the wrong instrument. A differential capture against a known good frame is the right one"
+ },
+ "what_this_looks_like_now": {
+  "terrain": "full screen, textured from rock_slateMossy01A_dif.tex, 15248 distinct colours",
+  "character": "2.55 units tall standing at the origin, GPU skinned from hero01_run.anm frame 0, textured from hero02-fixed.dds",
+  "frame_rate": "41 to 60 fps at 2560x1440 depending on what else is on the machine, against 16.6 fps for the CPU rasteriser and 0.3 s of CPU time"
+ },
+ "what_is_next": {
+  "animation_drive": "the character currently draws a single frame chosen by a frame counter. Driving it from the same distance-based clock the CPU demo uses needs the Python side to send a clip and frame each tick",
+  "placement": "the figure is pinned at the origin. Once the click, drag and Detour logic is connected, its position and heading have to feed the world matrix",
+  "remaining_gap_to_the_shipped_renderer": "no shadow cascades, no bump or opacity samplers on the terrain, no normal mapping on the character, and the lighting is a two term approximation of constants whose exact expression was not recovered"
+ },
+ "artifacts": [
+  ".tooling/character.hlsl",
+  ".tooling/export-character.py",
+  ".tooling/d3d_terrain.c",
+  ".tooling/shot-with.png",
+  ".tooling/shot-without.png"
+ ]
+}

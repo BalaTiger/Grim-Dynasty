@@ -1,0 +1,34 @@
+{
+ "schema": "grim-dynasty-r1-movement-speed-v1",
+ "status": "the character speed surface is located in Game.dll and partly decoded. The numeric default is not a literal in code, which is itself a finding, and it changes where the value has to come from.",
+ "what_was_found": {
+  "the_speed_api_lives_in_Game.dll_not_Engine.dll": "a search for Monster in Engine.dll returned zero procedures, so the character layer is in Game.dll, 10.86 MB, which also carries the full speed surface",
+  "the_surface": {
+   "Character::GetWalkSpeed 0x18005d8a0": "returns *(float*)(this+0x4630)",
+   "Character::GetRunSpeed 0x180069040": "takes a bool, reads *(float*)(x+0x213) and calls a virtual at vtable+0x10 with index 0x13 on the attribute object at this+0x540, so run speed is an attribute lookup rather than a stored float",
+   "Character::GetSpeed 0x1800717d0": "returns the length of Entity::GetMotion(), so this is the measured instantaneous velocity, not a configured value",
+   "Character::ForceSpeedUpdate 0x180068ca0": "calls GetRunSpeed(false) and writes the result to this+0xdcc",
+   "Character::CapAbsoluteRunSpeed 0x1800687e0": "clamps it",
+   "Character::GetMinRotationSpeed 0x18005e5f0 / GetMaxRotationSpeed 0x18005e610": "turn rate bounds, which a path follower also needs",
+   "Character::SetRotationSpeedMultiplier 0x18005e630": "the turn rate multiplier"
+  },
+  "the_walk_speed_field_is_initialised_to_one": {
+   "evidence": "a byte scan of Game.dll for any write to plus 0x4630 found exactly one site, at rva 0x52da2, writing 0x3f800000. The Character constructor at 0x180052030 writes *(this+0x4630) = 0x3f800000 and then zeroes +0x4634, +0x4638, +0x4640 and +0x4648",
+   "reading": "1.0 is a multiplier, not a distance per second. A raw walk speed of 1.0 unit per second would make a 2.556 unit tall character take over two seconds to cross one 8.0 unit cell, which no game ships",
+   "consequence": "the base speed it scales must come from elsewhere, either the attribute table at this+0x540 or the shipped database"
+  }
+ },
+ "why_this_blocks_a_faithful_number": "the deliverable asks for the game's own movement speed. The code exposes the surface and the plumbing but no base constant, so quoting a number now would be inventing one rather than recovering one",
+ "the_two_honest_ways_to_get_it": {
+  "from_the_database": "the character attribute defaults live in the shipped records, which database.arz holds. Reading the run and walk speed attribute defaults there would give the number the game actually loads",
+  "from_observation": "drive the game briefly and sample Character::GetSpeed 0x1800717d0, which already returns a real velocity in world units per second, over a known frame interval. That is one small runtime probe and it settles the number directly without decoding the attribute table"
+ },
+ "what_is_already_known_that_constrains_it": {
+  "a_prior_observation": "an earlier runtime observation in this project recorded a player move from (120.641, 33.086, 17.381) to (115.192, 33.472, 24.887), which is about 9.3 world units of travel. The elapsed time was not recorded, so it gives a distance but not a rate",
+  "the_cell_size": "8.0 world units per cell, recovered from GridSystem::defaultCellSpacing",
+  "the_run_clip": "hero01_run.anm is 25 frames at 30 fps, so a 0.833 second loop. If the run stride covers about one cell per loop the average speed would be roughly 9.6 units per second, which is a plausible magnitude and consistent with the 9.3 unit observation. This is an inference from clip length and stride, not a recovered constant, and it is labelled as such"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-nav-architecture-20261113.json"
+ ]
+}

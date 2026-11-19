@@ -1,0 +1,35 @@
+{
+ "schema": "grim-dynasty-r1-pathfinding-is-detour-v1",
+ "status": "the original pathfinding is Recast and Detour, not a hand written A*. My reimplementation used A* over cell centres, which is therefore NOT the original approach, and this records the difference rather than glossing over it.",
+ "how_it_was_proven": {
+  "FindPath 0x150590": "three instructions. It forwards to FUN_18010c6c0 passing *(this+8), so NavManager holds a query object at +8 and does no work itself",
+  "the worker FUN_18010c6c0": "the call sequence is the Detour idiom, in order",
+  "FUN_1802610f0": "called twice, once on the start point and once on the goal, with the query object at this+0x10. This is dtNavMeshQuery::findNearestPoly: snap a world point onto the nearest polygon inside a search box",
+  "FUN_180261cb0": "called with maxPath 0x400, that is 1024. This is dtNavMeshQuery::findPath, the A* over the polygon graph",
+  "FUN_180262480": "called with maxStraight 0x800, that is 2048. This is dtNavMeshQuery::findStraightPath, which turns the polygon corridor into a list of straight line waypoints by string pulling",
+  "the buffers": "this+0x1f0, this+0x11f0 and this+0x71f0 are the three working arrays sized for those caps"
+ },
+ "why_the_signature_matches_detour": {
+  "findNearestPoly": "(query, point, halfExtents, filter, nearestRef, nearestPt). The decompiled call passes a point, a search box and an out cell reference",
+  "findPath": "(query, startRef, endRef, startPos, endPos, filter, path, maxPath, outPathCount). The decompiled call passes start and goal refs, both positions, a filter at this+0x1f0's neighbourhood, a path array and 0x400",
+  "findStraightPath": "(query, startPos, endPos, path, pathSize, straightPath, straightPathFlags, straightPathRefs, maxStraightPath, options). The decompiled call passes the corridor, 0x800, and three parallel outputs"
+ },
+ "what_the_original_does_that_mine_does_not": {
+  "polygon_graph_not_cell_centres": "Detour searches a graph of convex polygons, so a route is a corridor of polygons rather than a sequence of cell centres",
+  "string_pulling": "findStraightPath pulls the corridor taut into waypoints, which is why the game's routes cut corners instead of stepping cell by cell. My A* returns cell centres, so its routes are visibly steppier",
+  "no_corner_cutting_by_construction": "the polygon corridor already forbids cutting through a blocked cell, whereas my A* needs an explicit diagonal rule",
+  "the radius parameter": "findNearestPoly takes half extents, so a click near a wall snaps to a polygon the character can actually stand on. My closest_cell snaps to the nearest walkable cell centre, a coarser equivalent",
+  "the agent radius": "Detour bakes the walkable area eroded by the agent radius, so a route never hugs a wall closer than that radius. My navigation quads do not account for any radius"
+ },
+ "what_is_still_shared_and_correct": {
+  "the input mesh": "both use the NavMeshBuilder quads recovered earlier, one quad per walkable cell with a per face area byte",
+  "the builder parameters": "CreateNavigationData takes origin, extent, meshes, boxes, areas and portals, which is exactly the Recast input set",
+  "the snap step": "both snap the click before routing, which is why a click on a wall still produces a destination"
+ },
+ "the_honest_correction": "when I built the click to path demo I described the pipeline as findNearestPoly then findPath then move, which was right at the level of names, but the algorithm I implemented for step two was a grid A* with an octile heuristic. That is not what the game runs. The observable difference is that the game's routes are pulled straight by findStraightPath while mine follow cell centres",
+ "what_i_would_need_to_match_it": "either embed a Detour build, or reimplement three things: a convex polygon graph built from the quads, an A* over polygons with the Detour cost function, and a string pulling pass over the resulting corridor. The third one alone would remove most of the visible difference, since it is what turns a stepped route into a straight one",
+ "artifacts": [
+  "docs/reverse-client/r1-nav-architecture-20261113.json",
+  "docs/reverse-client/r1-navmesh-generation-solved-20261116.json"
+ ]
+}

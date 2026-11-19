@@ -1,0 +1,44 @@
+{
+ "schema": "grim-dynasty-r1-camera-values-confirmed-v1",
+ "status": "the shipped camera parameters are recovered and confirmed by eye. The template archive decoded with the engine's own LZ4 implementation, which exposed ingameui/hud.tpl and its camera block. The demo now uses those numbers.",
+ "how_the_template_archive_was_cracked": {
+  "the_breakthrough": "Engine.dll ships the LZ4 library outright: LZ4_decompress_safe 0x180278a20, LZ4_decompress_fast 0x180279010, LZ4_compress_default 0x180276a10, plus the usingDict variants at 0x18027a100 and 0x18027aba0",
+  "what_the_format_is": "templates.arc stores each template as a standard LZ4 block. The three uint32 block entries are file offset, compressed size and decompressed size. The third column, which had been treated as unrelated, is exactly the decompressed length",
+  "the_proof": "block 0 is 767 compressed bytes and decodes to exactly 5303 bytes, matching the third column, and every byte of the result is printable template text",
+  "the_result": "all 818 templates decode with zero failures into .tooling/templates-extracted",
+  "why_seven_earlier_attempts_failed": "every one of them assumed a bespoke compressor. Hand written LZ4 was tried but a window bookkeeping bug garbled the output, which made the format look misunderstood rather than the implementation"
+ },
+ "the_camera_values_from_the_shipped_data": {
+  "source": "ingameui/hud.tpl",
+  "CameraDistanceMin": "10.0",
+  "CameraDistanceDefault": "40.0",
+  "CameraDistanceMax": "50.0",
+  "CameraPitchMin": "30.0",
+  "CameraPitchDefault": "40.0",
+  "CameraPitchMax": "50.0",
+  "CameraDepthFogClamp": "8.0",
+  "field_types": "all seven are declared type real"
+ },
+ "what_was_wrong_before": {
+  "the_old_distance": "15.0, carried since the first CPU renderer and never questioned",
+  "the_old_range": "8.0 to 30.0, explicitly labelled a placeholder",
+  "the_size_of_the_error": "40.0 against 15.0 is a factor of 2.67. On screen the figure is 212 pixels tall at 15 units and 80 pixels at 40, so the demo had been showing a figure 2.7 times too large, with 31 world units of ground visible instead of 82",
+  "the_pitch_that_happened_to_be_right": "40 degrees, which matched CameraPitchDefault exactly, but by coincidence rather than by derivation"
+ },
+ "how_it_was_settled": {
+  "the_method": "the user compared the view against their memory of the shipped game",
+  "the_outcome": "the wider view at 40 units was confirmed as matching, which closes the question",
+  "why_this_matters": "a parameter error of this kind cannot be tuned away by eye on a wrong reference. It needed the shipped number"
+ },
+ "the_side_benefit_that_matters_more_than_the_camera": {
+  "field_types_are_now_known": "the extracted templates declare every field's type: string, real, list, include, and the variant and static classes",
+  "defaults_are_now_known": "every field carries its defaultValue, so the template layer of the data model is readable",
+  "inheritance_is_now_known": "templates include others through Include File entries such as database\\Templates\\Actor.tpl, so the class hierarchy can be rebuilt",
+  "why_that_unlocks_database_arz": "database.arz stores only fields that differ from their default, with a type byte whose value encoding was still open. With the field type table, the encoding can now be resolved per field instead of guessed"
+ },
+ "artifacts": [
+  ".tooling/templates-extracted/ (818 templates)",
+  ".tooling/d3d_terrain.c",
+  "docs/reverse-client/r1-arz-format-solved-20261119.json"
+ ]
+}

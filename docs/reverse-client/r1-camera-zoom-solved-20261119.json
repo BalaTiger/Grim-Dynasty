@@ -1,0 +1,41 @@
+{
+ "schema": "grim-dynasty-r1-camera-zoom-v1",
+ "status": "the shipped game does have wheel camera zoom, and its shape is fully recovered: zoom is a normalised 0..1 quantity mapped linearly onto a per player distance range, with a smoothed transition. My demo previously treated the camera distance as the fixed constant 15.0, which was wrong: 15.0 is one point in a range, not the whole story.",
+ "what_is_recovered": {
+  "GameCamera::Zoom 0x1802befb0": "takes (float amount, bool instant). Adds amount * 0.1 to the normalised zoom at this+0x584, clamps it to 0..1, and stores it back. When instant is set it marks this+0x5f4 as in transition and computes a target distance at this+0x5f0",
+  "the target formula": "target = (this+0x594 - this+0x590) * (this+0x580) + (this+0x590), which is the range endpoints interpolated by a normalised value",
+  "GameCamera::SetZoom 0x1802bf3d0": "takes an absolute distance and inverts the mapping: if the two endpoints are equal the normalised value is distance / endpoint, otherwise it is (distance - start) / (end - start). Writes the result to this+0x580 and again to this+0x584",
+  "GetDistanceMin 0x1802bfa80": "returns the float at this+0x570",
+  "GetDistanceMax 0x1802bfa90": "returns the float at this+0x574",
+  "other entry points": "GameCamera::ResetZoom 0x1802bf020, WorldCamera::SetCameraDistance, WorldCamera::GetCameraDistance, WorldCamera::GetCameraDistanceDefault, and Player::GetDefaultCameraZoom"
+ },
+ "the_field_map": {
+  "0x570": "CameraDistanceMin, the near end of the allowed distance range",
+  "0x574": "CameraDistanceMax, the far end",
+  "0x580": "normalised zoom written by SetZoom",
+  "0x584": "normalised zoom adjusted by Zoom, clamped to 0..1",
+  "0x590": "range start used by the interpolation",
+  "0x594": "range end used by the interpolation",
+  "0x5f0": "smoothed target distance while a transition runs",
+  "0x5f4": "transition in progress flag"
+ },
+ "the_player_fields": {
+  "names": "CameraDistanceMin, CameraDistanceDefault, CameraDistanceMax, CameraPitchMin, CameraPitchMax, CameraPitchDefault, CameraDepthFogClamp appear as consecutive entries in Game.dll's field name table near file offset 0x6942c0",
+  "what_that_means": "the limits are per player template data, not constants in code. Their numeric values therefore live in the player record, which is not in the shipped binary as a plain constant",
+  "consequence": "the range in the demo is explicitly a placeholder. Claiming the shipped limits would require reading the player template from the game database, which has not been done"
+ },
+ "what_the_demo_now_does": {
+  "wheel": "WM_MOUSEWHEEL adjusts the camera distance, one step per notch",
+  "range": "placeholder bounds of 8.0 to 30.0 units, stated as placeholder",
+  "not_yet_matching_the_shipped_shape": "the demo moves the absolute distance by a fixed step rather than nudging a normalised 0..1 value that is mapped onto the range, and it has no smoothed transition. Both are recorded as the correct shape and are the next thing to align"
+ },
+ "what_this_corrects": {
+  "the_earlier_claim": "the demo has been using CAMERA_DISTANCE 15.0 as if it were the shipped camera distance",
+  "the_actual_situation": "15.0 is a plausible point inside the range, and it was cross checked earlier against projected character size, but the shipped camera distance is a normalised value inside CameraDistanceMin..CameraDistanceMax which the player can change with the wheel. A single constant cannot represent that",
+  "what_stays_uncertain": "the default normalised value and the true min and max. Without the player template these are unknown, not zero"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-projection-fullscreen-20261118.json",
+  "docs/reverse-client/r1-camera-resolved-20261030.json"
+ ]
+}

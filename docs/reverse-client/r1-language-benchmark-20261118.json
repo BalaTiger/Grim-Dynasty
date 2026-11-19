@@ -1,0 +1,73 @@
+{
+ "schema": "grim-dynasty-r1-language-benchmark-v1",
+ "status": "three kernels measured in pure Python against Zig 0.17.1 at ReleaseFast on this machine. The gap decides where the native boundary belongs, and one of the three kernels shows numpy is already enough.",
+ "why_zig": "there is no C++ toolchain here: no cl, no g++, no clang, no cmake, no ninja, and no Visual Studio MSVC directory. Zig ships a single zip carrying its own compiler and linker, so it was the only way to get C class code generation without an install. Version 0.17.1, 95.7 MB download, extracted to E:\\tools.",
+ "the_workloads": {
+  "raster": "2048 random triangles into a 1024x768 framebuffer with a depth buffer, perspective correct uv interpolation and an edge function test per pixel. Chosen because it is the shape of the engine's actual bottleneck: a branchy inner loop over roughly 800k pixels",
+  "skin": "5486 vertices times four bone influences over 25 animation frames, matching the real character mesh which is 5486 vertices. Chosen because it is pure data parallel work, which is numpy's best case",
+  "astar": "40 A* queries over a 343 cell grid with two carved boxes and no corner cutting. Chosen because it is pointer chasing and cannot be vectorised at all"
+ },
+ "the_measurements": {
+  "raster": {
+   "python_seconds": [
+    2.82,
+    2.838,
+    3.036
+   ],
+   "python_covered": 1948723,
+   "zig_seconds": [
+    0.031,
+    0.031,
+    0.031
+   ],
+   "zig_covered": 1962981,
+   "speedup": "approximately 92 times",
+   "workload_check": "the two covered pixel counts differ by 0.7 percent, so both implementations are doing statistically the same amount of fill work rather than one of them idling"
+  },
+  "skin": {
+   "python_seconds": [
+    0.0025,
+    0.003,
+    0.0025
+   ],
+   "zig_seconds": [
+    0.00061,
+    0.00068,
+    0.00075
+   ],
+   "speedup": "approximately 4.5 times",
+   "reading": "vectorised numpy is within a small factor of compiled code here, so this kernel does not need a native port at all"
+  },
+  "astar": {
+   "python_seconds": [
+    0.0175,
+    0.017,
+    0.0209
+   ],
+   "zig_seconds": [
+    0.0001,
+    0.0001,
+    0.00013
+   ],
+   "speedup": "approximately 170 times",
+   "note": "the two use different heuristics and tie breaking so the totals differ, 461 nodes in Python against 413 in Zig, but both are the same order of work. The gap comes from per node object overhead in Python"
+  }
+ },
+ "what_this_decides": {
+  "raster_belongs_native": "a 92 times gap on the hottest kernel is not something to optimise around in Python. At 0.031 s per frame the Zig path could run at 30 fps; at 2.85 s the Python path runs at a third of a frame per second, which is exactly what the interactive window did before the polygon rewrite",
+  "skin_does_not": "4.5 times on a kernel that already costs 3 milliseconds is not worth a language boundary. numpy handles the data parallel case well, which matches the earlier finding that per pixel loops were the problem and per vertex transforms were not",
+  "astar_belongs_native": "170 times, and it is the same kernel Detour performs. This reinforces the earlier conclusion that the navigation service sits on the native side of any boundary",
+  "the_split_that_follows": "branchy per pixel and per node work native; data parallel transforms either way; orchestration, asset parsing and layout discovery in Python"
+ },
+ "an_honest_note_on_benchmark_validity": {
+  "what_i_got_wrong_first": "the first Zig run reported zero work in all three kernels while claiming success. The cause was a plain `*` in the seed calculation, which overflows u64 for any seed above one. Overflow is undefined behaviour in ReleaseFast, so the optimiser folded the seed away, the generator returned a constant, and every triangle collapsed to a point. I only caught it because the coverage count was zero, which is why the workload check above is reported next to the timings rather than omitted",
+  "input_equivalence": "the two implementations use different generators, an LCG in Zig and random.Random in Python, so the inputs are statistically equivalent rather than identical. The covered pixel count within 0.7 percent is the evidence that the comparison is fair. Checksums are printed in both runs but are not expected to match, and are not claimed to",
+  "what_was_not_measured": "no GPU path, no C# path and no Rust path were measured. The conclusion is specifically Python against Zig"
+ },
+ "artifacts": [
+  ".tooling/bench-python.py",
+  ".tooling/bench-zig.zig",
+  ".tooling/bench-zig.exe",
+  ".tooling/bench-python.json"
+ ]
+}
