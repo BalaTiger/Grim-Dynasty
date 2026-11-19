@@ -1,0 +1,484 @@
+"""Drive the D3D11 renderer: input, pathing, animation clock.
+
+The split is deliberate and follows where the verified code already is:
+
+  Python owns   click and drag handling, the Detour path query, the route walk, the
+                distance driven animation clock, and the action state
+  the C side   renders, with GPU skinning, reading only a small state struct per frame
+
+That keeps the parts that were reverse engineered against the runtime in the language
+they were verified in, and keeps the renderer free of game rules.
+
+State is exchanged through char_state.bin, a fixed 28 byte struct rewritten in place each
+frame. It is a crude channel, but it is a channel that cannot disagree with itself about
+which side owns the truth: Python writes it, C only reads it.
+
+Recovered values driving this:
+  run speed      9.5406 world units per second, from the root motion in hero01_run.anm
+  run clip       25 frames at 30 fps, one loop per 8.0 unit cell
+  drag dead zone 0.025 world units, DefaultRequestMoveAction 0x180163250
+  camera         distance 15, pitch 40 degrees, vertical FOV pi/3
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import struct
+import sys
+import time
+import mmap
+
+BASE = r'C:\Users\zhuzi\Documents\Grim-Dynasty\.tooling'
+sys.path.insert(0, BASE)
+import r1_anm             # noqa: E402
+import r1_detour_paths   # noqa: E402
+import r1_navmesh as nm  # noqa: E402
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# The walkable grid must cover the area a click can reach. At 8 units per cell a range of 5
+# is only plus or minus 40 units, which is smaller than the visible ground, so a click near the
+# edge snapped to the boundary and the figure stopped short of it. 20 gives plus or minus 160
+# units, comfortably inside the 480 unit visible plate.
+CELL_RANGE = 20
+BOXES = [
+    nm.ObstacleBox(cx=-2.0, cz=-1.0, half_x=1.1, half_z=1.1),
+    nm.ObstacleBox(cx=2.0, cz=1.5, half_x=1.1, half_z=0.9),
+]
+RUN_SPEED = 9.5406
+FPS = 30.0
+
+
+class Driver:
+    def __init__(self, state_path=None):
+        self.state_path = state_path or os.path.join(BASE, 'char_state.bin')
+
+        self.walkable = {nm.Cell(x, 0, z)
+                         for x in range(-CELL_RANGE, CELL_RANGE + 1)
+                         for z in range(-CELL_RANGE, CELL_RANGE + 1)}
+        self.walkable = nm.carve(self.walkable, BOXES)
+        self.detour = r1_detour_paths.DetourPaths(self.walkable)
+
+        run = r1_anm.Clip(os.path.join(BASE, 'anims', 'hero01_run.anm'))
+        # The run clip stores frames + 1 keys: the last key repeats the first, so the period
+        # is (frames - 1) intervals, not frames. Two independent measurements agree. The root
+        # motion ramp covers 24 intervals totalling 7.6324 units, and 7.6324 / 0.8 s is 9.5406
+        # units per second, the measured run speed, so the cycle really is 24 frames at 30 fps.
+        # Treating the period as 25 frames played one extra key per lap: the step from the last
+        # key back to the first measured 0.078 world units against a normal step of 0.174, and
+        # that short step is the hitch at every loop.
+        self.idle_frames = 101   # hero01_idle.anm, used while standing
+        self.run_frames = run.frames - 1
+        self.run_loop = (run.frames - 1) / FPS
+
+        # Start just south of the two test obstacles so both are in view immediately. The
+        # carve boxes sit at (-2,-1) and (2,1.5), so spawning near (0,-9) puts them ahead of
+        # the camera instead of forty units behind it.
+        # closest_cell takes CELL coordinates, not world coordinates: it compares against
+        # cell.x and cell.z directly. Passing a world position here put the figure at cell
+        # z=-9, that is world z=-72, far outside the area the test obstacles occupy.
+        # Cell (0,-1) is world (0,-8), just south of the two carve boxes.
+        c0 = nm.closest_cell(self.walkable, 0.0, -1.0)
+        self.pos = (c0.x * 8.0, 0.0, c0.z * 8.0)
+        self.heading = 0.0
+        self.route = []
+        self.route_index = 0
+        self.seg_t = 0.0
+        self.idle_hold = 0.0
+        self._foot_offset = 0.0
+        self.walked = 0.0
+        self.anim_clock = 0.0
+        self.moving = False
+        self.last_goal = None
+        self._map = None
+        self._shm = None
+        self._frames_cache = {}
+        # Input mapping written by the renderer. The renderer owns the window and the view
+        # projection, so it is the side that can turn a pixel into a ground point; Python only
+        # decides what a goal means. Reading it here keeps that split intact.
+        # Click and drag arrive through a small file written by the renderer. A shared mapping
+        # would be tidier, but creating one from inside the renderer kept failing with
+        # access denied while the same call succeeded standalone, and a click is a low
+        # frequency event that does not need shared memory at all.
+        self._click_path = os.path.join(BASE, 'input_click.bin')
+        self._last_seq = 0
+
+        self._write()
+
+    # ---------------------------------------------------------------- input
+    def set_goal(self, wx, wz, respect_deadzone=True):
+        """Point the character at a world position, the way a click or a drag would."""
+        if respect_deadzone and self.last_goal is not None:
+            dx = wx - self.last_goal[0]
+            dz = wz - self.last_goal[1]
+            if dx * dx + dz * dz <= 0.025 * 0.025:
+                return False
+        self.last_goal = (wx, wz)
+        pts = self.detour.query(self.pos, (wx, 0.0, wz))
+        if not pts or len(pts) < 2:
+            return False
+        # Detour returns waypoints on polygon centres, so its first point sits up to half a
+        # cell away from the figure. Overwriting that point with the current position looked
+        # reasonable but distorted the route: the segment that used to run from the snapped
+        # point to the next waypoint became a long diagonal from the figure, and the walk
+        # heading changed abruptly at rebuild. The figure was briefly pulled onto that new
+        # diagonal, which is the jump.
+        #
+        # Prepending the true position as an extra waypoint keeps every original segment
+        # intact: the walk leaves from where the figure stands, crosses a short connector to
+        # the snapped point, and then follows the original path unchanged.
+        here = (self.pos[0], self.pos[1], self.pos[2])
+        if math.dist(here, pts[0]) > 1e-3:
+            pts = [here] + list(pts)
+        self.route = pts
+        self.route_index = 0
+        self.seg_t = 0.0
+        self.walked = 0.0
+        return True
+
+    # ---------------------------------------------------------------- sim
+    def poll_input(self):
+        """Drain the renderer's click and drag events.
+
+        A new sequence number means a new gesture. A click sets a goal once; a drag keeps
+        setting it, which is what makes the destination follow the cursor while the button is
+        held. The dead zone is applied inside set_goal, the same 0.025 units the shipped
+        DefaultRequestMoveAction uses, so a drag that barely moves does not rebuild the route.
+        """
+        try:
+            with open(self._click_path, 'rb') as f:
+                raw = f.read(16)
+        except OSError:
+            return
+        if len(raw) != 16:
+            return
+        wx, wz, kind, seq = struct.unpack('<ffii', raw)
+        if seq == self._last_seq or kind == 0:
+            return
+        self._last_seq = seq
+        self.set_goal(wx, wz, respect_deadzone=(kind == 2))
+
+    def tick(self, dt):
+        # Advance along the polyline with a single cursor.
+        #
+        # The previous version kept a global travelled distance and recomputed how much of
+        # the current segment had been covered by subtracting the length of every earlier
+        # segment. That recomputation broke whenever the route was replaced, because the new
+        # route starts at a slightly different point, so the subtraction produced a wrong
+        # residual and the figure jumped along the movement direction. A per segment cursor
+        # has no such history to get wrong: seg_t is the fraction of the current segment
+        # already walked, and it is reset only when a segment is finished.
+        if self.route:
+            self.idle_hold = 0.0
+            remaining = RUN_SPEED * dt
+            guard = 0
+            while remaining > 1e-9 and self.route_index < len(self.route) - 1 and guard < 64:
+                guard += 1
+                a = self.route[self.route_index]
+                b = self.route[self.route_index + 1]
+                seg = math.dist(a, b)
+                if seg <= 1e-9:
+                    self.route_index += 1
+                    self.seg_t = 0.0
+                    continue
+                left = seg * (1.0 - self.seg_t)
+                if remaining < left:
+                    # Finishes inside this segment.
+                    self.seg_t += remaining / seg
+                    remaining = 0.0
+                    self.pos = (a[0] + (b[0] - a[0]) * self.seg_t, 0.0,
+                                a[2] + (b[2] - a[2]) * self.seg_t)
+                    self.heading = math.atan2(b[0] - a[0], b[2] - a[2])
+                else:
+                    # Runs past the end of this segment. Consume what is left of it, step the
+                    # cursor, and stop exactly on the segment's end point. The previous code
+                    # reset seg_t to zero and then placed the figure at the START of the next
+                    # segment, which teleported it backwards by however much it had just walked
+                    # and lost the leftover distance. On the final segment that made the figure
+                    # stop short of the goal and freeze there.
+                    remaining -= left
+                    self.pos = (b[0], 0.0, b[2])
+                    self.heading = math.atan2(b[0] - a[0], b[2] - a[2])
+                    self.route_index += 1
+                    self.seg_t = 0.0
+                    if self.route_index >= len(self.route) - 1:
+                        # Reached the last waypoint; nothing left to consume.
+                        remaining = 0.0
+            if self.route_index >= len(self.route) - 1:
+                self.route = []
+                self.seg_t = 0.0
+                # Keep the run clip for the frame in which the route ends. Switching to the
+                # idle clip here writes one idle pose in the middle of a stride, and because
+                # a new goal is set on the very next iteration that pose appears for a single
+                # frame: a visible snap. The clip only changes once the figure has actually
+                # been standing for a moment.
+                self.idle_hold = 0.0
+            self.moving = bool(self.route) or self.idle_hold < 0.20
+            # Time driven, so rebuilding the route does not restart the clip.
+            self.anim_clock += dt
+        else:
+            self.idle_hold += dt
+            self.moving = self.idle_hold < 0.20
+            # The idle clip needs time too, otherwise it cannot animate while standing.
+            self.anim_clock += dt
+
+        self._write()
+
+    def _load_frame(self, clip, frame):
+        key = (clip, frame)
+        cache = self._frames_cache
+        if key in cache:
+            return cache[key]
+        import struct as _st
+        with open(os.path.join(BASE, 'char_anim.bin'), 'rb') as f:
+            bones, maxf, clips = _st.unpack('<III', f.read(12))
+            off = 12
+            data = None
+            for c in range(clips):
+                _first, cnt = _st.unpack('<II', f.read(8))
+                size = cnt * bones * 16 * 4
+                blob = f.read(size)
+                if c == clip:
+                    if frame >= cnt:
+                        frame = cnt - 1
+                    start = frame * bones * 16 * 4
+                    data = list(_st.unpack_from('<%df' % (bones * 16), blob, start))
+                    break
+                off += 8 + size
+        cache[key] = (bones, data)
+        return bones, data
+
+    def _foot_lows(self, clip):
+        """Lowest skinned vertex per frame of a clip, in the figure's own space.
+
+        The run clip carries no vertical root motion: the bob lives in the bone poses. The
+        shipped game drops the figure onto the terrain by sampling its height, which is what
+        Terrain::GetHeight 0x1cc700 and GetHeightInterpolated 0x1cc720 exist for. This ground
+        is a flat plane at y = 0, so the equivalent is to offset each frame by its own lowest
+        point. Without it the feet hang between 0.06 and 0.23 units above the floor, and
+        because that gap changes per frame the figure reads as bobbing by up to 14 pixels,
+        touching the ground on some frames and floating on others.
+        """
+        key = ('lows', clip)
+        if key in self._frames_cache:
+            return self._frames_cache[key]
+        import struct as _st
+        with open(os.path.join(BASE, 'char_verts.bin'), 'rb') as f:
+            f.read(8)
+            raw = f.read()
+        verts = []
+        for i in range(5486):
+            o = i * 52
+            pos = _st.unpack_from('<3f', raw, o)
+            bi = _st.unpack_from('<4B', raw, o + 32)
+            bw = _st.unpack_from('<4f', raw, o + 36)
+            verts.append((pos, bi, bw))
+        lows = []
+        frame_count = 25 if clip == 0 else 101
+        for fr in range(frame_count):
+            _b, mats = self._load_frame(clip, fr)
+            lo = 1e9
+            for pos, bi, bw in verts:
+                y = 0.0
+                for k in range(4):
+                    w = bw[k]
+                    if w <= 0:
+                        continue
+                    m = mats[bi[k] * 16:(bi[k] + 1) * 16]
+                    y += w * (m[4] * pos[0] + m[5] * pos[1] + m[6] * pos[2] + m[7])
+                if y < lo:
+                    lo = y
+            lows.append(lo)
+        self._frames_cache[key] = lows
+        return lows
+
+    def _bake_placement_bytes(self):
+        """Return the bone matrices with the figure's placement folded in.
+
+        Returned as bytes rather than written directly, so the caller can emit the state and
+        the bones in a single write.
+
+        A skin matrix maps a bind space vertex to world space for that bone, so placing the
+        figure is a left multiply: placed = placement * skin. Doing it here keeps the shader
+        and the renderer free of placement entirely.
+        """
+        clip = 0 if self.moving else 1
+        ff = self.frame_float()
+        n_frames = self.run_frames if self.moving else self.idle_frames
+        f0 = int(ff) % n_frames
+        t = ff - int(ff)
+        f1 = (f0 + 1) % n_frames
+        bones, m0 = self._load_frame(clip, f0)
+        _b1, m1 = self._load_frame(clip, f1)
+        # Linear interpolation between the two neighbouring frames. The largest vertex move
+        # between adjacent frames is 0.17 world units, so the linear blend is visually
+        # indistinguishable from the correct rotational one, and it is exact at the keys.
+        mats = [m0[i] + (m1[i] - m0[i]) * t for i in range(len(m0))]
+
+        # Drop the figure onto the flat floor with one constant offset, not a per frame one.
+        #
+        # Removing each frame's own lowest point pins the deepest foot to the ground every
+        # frame, so the body is pushed up whenever a leg extends. That couples body height to
+        # leg extension and roughly triples the vertical travel: measured over the clip the
+        # body spanned 0.155 units, about 12.8 pixels on screen, against 0.047 units, 3.9
+        # pixels, when the offset is constant. A constant offset keeps the animation's own
+        # bob and still guarantees no frame sinks through the floor, because it is taken as
+        # the lowest point of the whole clip.
+        lows = self._foot_lows(clip)
+        self._foot_offset = min(lows) if lows else 0.0
+        cs, sn = math.cos(self.heading), math.sin(self.heading)
+        px, py, pz = self.pos[0], self.pos[1], self.pos[2]
+        out = []
+        for b in range(bones):
+            m = mats[b * 16:(b + 1) * 16]
+            # Placement as a ROW vector matrix, translation in the last row.
+            #
+            # The whole pipeline multiplies with mul(float4, matrix), which treats the vertex
+            # as a row, so a translation belongs in the last row. Having it in the last column
+            # made the w component depend on the vertex: w = 1 + x*px + z*pz, which with px near
+            # -24 gave values around -11 and distorted every skinned vertex. That is what the
+            # skinning fault was.
+            #
+            # The order also matters. The skin matrix maps bind space to character space, and
+            # the placement maps character space to world, so with row vectors the composition
+            # is skin * placement. The code multiplied the other way round, placing the vertex
+            # before skinning it.
+            # Placement in the same column vector layout as the skin matrices, so the two
+            # compose without a convention change in between. Translation goes in the last
+            # column here, matching char_anim.bin.
+            # Y rotation with the sine terms in the positions that send the figure's local
+            # +Z towards the walking direction.
+            #
+            # heading is atan2(dx, dz), so cos(heading) = dz and sin(heading) = dx. Applying
+            # the matrix to the local forward axis (0,0,1) must therefore give (sin, cos).
+            # The previous form used the opposite signs and sent local +Z to (-sin, cos),
+            # which is why the figure ran facing exactly backwards.
+            p = [[cs, 0.0, sn, px],
+                 [0.0, 1.0, 0.0, py],
+                 [-sn, 0.0, cs, pz],
+                 [0.0, 0.0, 0.0, 1.0]]
+            # The skin matrices in char_anim.bin are stored column vector: their translation
+            # sits in the last column and the bottom row is 0 0 0 1. This renderer multiplies
+            # with mul(float4, matrix), which treats the vertex as a row, so every skin matrix
+            # must be transposed first. Multiplying an untransposed one by the row vector
+            # placement folded the translation into the rotation rows and stretched each bone:
+            # measured row lengths ran from 2 to 96 instead of 1, which is the distortion that
+            # looked like broken skinning.
+            # No transpose.
+            #
+            # HLSL declares matrices column major by default, so a float4x4 in a structured
+            # buffer is read as the transpose of the bytes on disk. char_anim.bin already
+            # stores column vector matrices, which is exactly that layout, so the bytes can go
+            # across untouched. Transposing them first made the shader transpose a second time
+            # and run the skinning with an inverted rotation, which flung vertices outward
+            # along the bone axes and produced the tentacle shape.
+            # Column vector convention: a vertex is transformed as M * v, so applying the
+            # skin first and the placement second is placement * skin, not the other way
+            # round. Getting the order backwards places the figure before skinning it, which
+            # stretches the mesh across several units.
+            r = [[0.0] * 4 for _ in range(4)]
+            for i in range(4):
+                for j in range(4):
+                    r[i][j] = sum(p[i][k] * m[k * 4 + j] for k in range(4))
+            for row in r:
+                out.extend(row)
+        # Shift every bone down by the frame's lowest point. A translation in world y is the
+        # same for all bones, so it applies after the per bone composition.
+        if self._foot_offset:
+            # Index 13 is the Y translation in row vector layout; the last column holds it in
+            # the column vector layout. Writing to 7 put the offset into the matrix's second
+            # row third column, which is a rotation term, so the figure was sheared rather than
+            # lowered. Every bone moves down by the same world Y, which in row vector form is a
+            # pre-multiplication by a translation, or simply subtracting from element 13.
+            for bi_ in range(bones):
+                out[bi_ * 16 + 13] -= self._foot_offset
+        return struct.pack('<%df' % len(out), *out)
+
+    def frame_float(self):
+        """Fractional frame, so the bake can interpolate instead of stepping.
+
+        The clip runs at 30 fps and the driver at about 57 Hz, so an integer frame holds for
+        two or three ticks. That quantisation is visible at run speed as a slight judder,
+        separate from the loop hitch.
+        """
+        # Both clips loop. Returning a constant zero for the idle clip froze the figure on
+        # frame zero of a 101 frame animation, which reads as a hung program rather than a
+        # character standing still. The idle period comes from its own frame count at the same
+        # 30 fps the clips are authored at.
+        if not self.moving:
+            frames = self.idle_frames
+            loop = frames / FPS
+            return ((self.anim_clock % loop) / loop * frames) % frames
+        loop = self.run_loop
+        return ((self.anim_clock % loop) / loop * self.run_frames) % self.run_frames
+
+    def frame(self):
+        n = self.run_frames if self.moving else self.idle_frames
+        return int(self.frame_float()) % n
+
+    def _write(self):
+        # struct layout must match CharState in d3d_terrain.c: 3 floats, 1 float, 3 ints
+        data = struct.pack('<ffffiii',
+                           self.pos[0], self.pos[1], self.pos[2],
+                           self.heading,
+                           0 if self.moving else 1,     # clip: 0 run, 1 idle
+                           self.frame(),
+                           1 if self.moving else 0)
+        # Named shared memory, not a file.
+        #
+        # A file cannot be handed over cleanly here: opening it for write truncates it, so a
+        # reader polling the same path gets an empty or partial file; and os.replace over a
+        # file the renderer holds open fails with WinError 5, which is what killed the driver
+        # after its first frame. A file mapping has neither problem. The writer creates it
+        # once and writes in place, the reader maps it read only, and neither needs to open
+        # or close anything per frame.
+        # Create the mapping once and mark it created.
+        #
+        # The guard tested self._map, which nothing ever sets, so this ran on every frame and
+        # built a fresh mmap object each time. The result was that the bones the renderer read
+        # were all zeros: the state struct at the front was correct while the 3584 bytes of
+        # matrices behind it never arrived. Guarding on self._shm instead builds it once.
+        if self._shm is None:
+            import mmap as _mmap
+            self._shm = mmap.mmap(-1, 28 + 56 * 64, tagname=r'Local\GrimDawnR1CharState')
+        # One write for the whole block.
+        #
+        # Writing the state and then the bones was two operations, so a reader could take the
+        # new position with the previous frame's matrices. Measured against the driver's own
+        # output that gap was up to 0.172 world units, which at 15 units from the camera is
+        # about 14 pixels: the camera and the figure were briefly in different places. The
+        # block is therefore assembled first and written once.
+        bones = self._bake_placement_bytes()
+        self._shm.seek(0)
+        self._shm.write(data + bones)
+
+
+def main():
+    """Read goals from the window and walk to them.
+
+    Movement is now driven entirely by clicking and dragging in the renderer, which is the
+    interaction the R1 milestone is about. The automatic patrol that used to be here was a
+    stand in for having no input, and is gone.
+    """
+    d = Driver()
+    print('driver started, state -> %s' % d.state_path)
+    print('click input: %s' % os.path.basename(d._click_path))
+    last = time.time()
+    while True:
+        now = time.time()
+        dt = now - last
+        last = now
+        d.poll_input()
+        d.tick(min(dt, 0.1))
+        time.sleep(1.0 / 60.0)
+
+
+if __name__ == '__main__':
+    main()
