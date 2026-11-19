@@ -800,6 +800,24 @@ static int createRTV(void)
 
 int main(void)
 {
+    // Move to the directory holding the executable before touching any file.
+    //
+    // Every asset path in this file is relative, and so are the shared files this program
+    // exchanges with the driver. The driver resolves its side from its own module directory,
+    // so if this program runs with a different current directory the two sides open different
+    // files and every click is silently lost. Pinning the working directory to the executable
+    // makes both agree no matter where the program is launched from.
+    {
+        char exePath[MAX_PATH];
+        const DWORD n = GetModuleFileNameA(NULL, exePath, MAX_PATH);
+        if (n > 0 && n < MAX_PATH) {
+            char* slash = strrchr(exePath, '\\');
+            if (slash) {
+                *slash = '\0';
+                SetCurrentDirectoryA(exePath);
+            }
+        }
+    }
     SetProcessDPIAware();
 
     WNDCLASSA wc;
