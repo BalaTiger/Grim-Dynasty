@@ -518,7 +518,7 @@ typedef char CharVertexSizeCheck[(sizeof(CharVertex) == 52) ? 1 : -1];
 static int loadCharacter(void)
 {
     // vertices
-    FILE* f = fopen("char_verts.bin", "rb");
+    FILE* f = fopen("assets/derived/char_verts.bin", "rb");
     if (!f) { printf("missing char_verts.bin\n"); return 0; }
     unsigned int count = 0, stride = 0;
     if (fread(&count, 4, 1, f) != 1 || fread(&stride, 4, 1, f) != 1) { fclose(f); return 0; }
@@ -546,7 +546,7 @@ static int loadCharacter(void)
     if (FAILED(hr)) { printf("char vb 0x%08lx\n", (unsigned long)hr); return 0; }
 
     // indices
-    f = fopen("char_idx.bin", "rb");
+    f = fopen("assets/derived/char_idx.bin", "rb");
     if (!f) { printf("missing char_idx.bin\n"); return 0; }
     unsigned int icount = 0;
     fread(&icount, 4, 1, f);
@@ -564,7 +564,7 @@ static int loadCharacter(void)
     g_charIndexCount = icount;
 
     // animation: bones x maxFrames x 16 floats, written into a dynamic structured buffer
-    f = fopen("char_anim.bin", "rb");
+    f = fopen("assets/derived/char_anim.bin", "rb");
     if (!f) { printf("missing char_anim.bin\n"); return 0; }
     unsigned int boneCount = 0, maxFrames = 0, clipCount = 0;
     fread(&boneCount, 4, 1, f); fread(&maxFrames, 4, 1, f); fread(&clipCount, 4, 1, f);
@@ -604,7 +604,7 @@ static int loadCharacter(void)
         printf("char cb failed\n"); return 0;
     }
 
-    if (!loadTextureInto("char_rgba.bin", &g_charTex, &g_charTexView, &g_charSampler)) return 0;
+    if (!loadTextureInto("assets/derived/char_rgba.bin", &g_charTex, &g_charTexView, &g_charSampler)) return 0;
     printf("character: %u verts, %u indices, %u bones, %u frames\n", count, icount, boneCount, g_animFrameCount);
     (void)animDataStart;
     return 1;
@@ -650,7 +650,7 @@ static int uploadBoneFrame(unsigned int clipIndex, unsigned int frame)
         free(ident);
         return 1;
     }
-    FILE* f = fopen("char_anim.bin", "rb");
+    FILE* f = fopen("assets/derived/char_anim.bin", "rb");
     if (!f) return 0;
     unsigned int boneCount = 0, maxFrames = 0, clipCount = 0;
     fread(&boneCount, 4, 1, f); fread(&maxFrames, 4, 1, f); fread(&clipCount, 4, 1, f);
@@ -918,7 +918,7 @@ int main(void)
     cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     if (FAILED(g_device->lpVtbl->CreateBuffer(g_device, &cbd, NULL, &g_cb))) { printf("cb failed\n"); return 1; }
 
-    if (!loadTexture("terrain_rgba.bin")) return 1;
+    if (!loadTexture("assets/derived/terrain_rgba.bin")) return 1;
     // 30 half cells is 480 units of ground, which keeps the plate edge outside the view at
     // the shipped 40 unit camera distance. The edge of the old 12 cell plate would have been
     // visible at 40 units even with a larger far plane.

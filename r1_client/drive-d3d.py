@@ -29,7 +29,7 @@ import sys
 import time
 import mmap
 
-BASE = r'C:\Users\zhuzi\Documents\Grim-Dynasty\.tooling'
+BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
 import r1_anm             # noqa: E402
 import r1_detour_paths   # noqa: E402
@@ -66,7 +66,7 @@ class Driver:
         self.walkable = nm.carve(self.walkable, BOXES)
         self.detour = r1_detour_paths.DetourPaths(self.walkable)
 
-        run = r1_anm.Clip(os.path.join(BASE, 'anims', 'hero01_run.anm'))
+        run = r1_anm.Clip(os.path.join(BASE, 'assets', 'anims', 'hero01_run.anm'))
         # The run clip stores frames + 1 keys: the last key repeats the first, so the period
         # is (frames - 1) intervals, not frames. Two independent measurements agree. The root
         # motion ramp covers 24 intervals totalling 7.6324 units, and 7.6324 / 0.8 s is 9.5406
@@ -237,7 +237,7 @@ class Driver:
         if key in cache:
             return cache[key]
         import struct as _st
-        with open(os.path.join(BASE, 'char_anim.bin'), 'rb') as f:
+        with open(os.path.join(BASE, 'assets', 'derived', 'char_anim.bin'), 'rb') as f:
             bones, maxf, clips = _st.unpack('<III', f.read(12))
             off = 12
             data = None
@@ -270,7 +270,7 @@ class Driver:
         if key in self._frames_cache:
             return self._frames_cache[key]
         import struct as _st
-        with open(os.path.join(BASE, 'char_verts.bin'), 'rb') as f:
+        with open(os.path.join(BASE, 'assets', 'derived', 'char_verts.bin'), 'rb') as f:
             f.read(8)
             raw = f.read()
         verts = []

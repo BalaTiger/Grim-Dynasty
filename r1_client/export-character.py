@@ -29,7 +29,12 @@ import os
 import struct
 import sys
 
-BASE = r'C:\Users\zhuzi\Documents\Grim-Dynasty\.tooling'
+# Paths are resolved relative to this file, and the extracted game data is looked up through
+# the R1_SOURCE environment variable when it is set. The extracted meshes and animations are
+# not part of this repository: they come from the shipped game files and are produced by the
+# extraction steps described in docs/reverse-client. Point R1_SOURCE at that directory.
+BASE = os.path.dirname(os.path.abspath(__file__))
+SOURCE = os.environ.get('R1_SOURCE', BASE)
 sys.path.insert(0, BASE)
 
 
@@ -58,8 +63,8 @@ def main():
     d = open(s2.MESH, 'rb').read()
     recs = s2.load_skeleton(d)
     par = {int(k): v for k, v in
-           json.load(open(os.path.join(BASE, 'runtime-parents.json'))).items()}
-    rawmap = json.load(open(os.path.join(BASE, 'rawmap.json')))
+           json.load(open(os.path.join(BASE, 'assets', 'mesh', 'runtime-parents.json'))).items()}
+    rawmap = json.load(open(os.path.join(BASE, 'assets', 'mesh', 'rawmap.json')))
 
     # bone name to slot index, in the order the chain walks them
     names = [recs[k]['name'] for k in sorted(par)]
@@ -110,7 +115,7 @@ def main():
     if zero_weight_vertices:
         print('vertices with no usable weight: %d, they will use bone slot 0' % zero_weight_vertices)
 
-    verts_path = os.path.join(BASE, 'char_verts.bin')
+    verts_path = os.path.join(BASE, 'assets', 'derived', 'char_verts.bin')
     with open(verts_path, 'wb') as f:
         # 52, not 48: position 12 + normal 12 + uv 8 + blend indices 4 + weights 16.
         # Declaring 48 while writing 52 shifted every record from the first vertex on,
@@ -143,7 +148,7 @@ def main():
 
     # ---- indices
     tris = [struct.unpack_from('<H', d, 417093 + t * 2)[0] for t in range(9786)]
-    idx_path = os.path.join(BASE, 'char_idx.bin')
+    idx_path = os.path.join(BASE, 'assets', 'derived', 'char_idx.bin')
     with open(idx_path, 'wb') as f:
         f.write(struct.pack('<I', len(tris)))
         for t in tris:
@@ -196,7 +201,7 @@ def main():
                  for i in range(bone_count)}
 
     def skin_matrices(clip_name):
-        clip = r1_anm.Clip(os.path.join(BASE, 'anims', clip_name + '.anm'))
+        clip = r1_anm.Clip(os.path.join(BASE, 'assets', 'anims', clip_name + '.anm'))
         out = []
         for f in range(clip.frames):
             aw = chain(clip, float(f))
@@ -213,7 +218,7 @@ def main():
         clips.append((clip_name, frames, mats))
         print('clip %-14s frames %d, %d floats' % (clip_name, frames, frames * bone_count * 16))
 
-    anim_path = os.path.join(BASE, 'char_anim.bin')
+    anim_path = os.path.join(BASE, 'assets', 'derived', 'char_anim.bin')
     with open(anim_path, 'wb') as f:
         f.write(struct.pack('<III', bone_count, max(c[1] for c in clips), len(clips)))
         for _name, frames, mats in clips:
@@ -224,8 +229,8 @@ def main():
 
     # ---- texture
     from PIL import Image
-    im = Image.open(os.path.join(BASE, 'r1-tex-fixed', 'hero02-fixed.png')).convert('RGBA')
-    tex_path = os.path.join(BASE, 'char_rgba.bin')
+    im = Image.open(os.path.join(BASE, 'assets', 'textures', 'hero02-fixed.png')).convert('RGBA')
+    tex_path = os.path.join(BASE, 'assets', 'derived', 'char_rgba.bin')
     with open(tex_path, 'wb') as f:
         f.write(struct.pack('<II', im.size[0], im.size[1]))
         f.write(im.tobytes())

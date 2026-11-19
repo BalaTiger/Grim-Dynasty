@@ -1,6 +1,11 @@
 ﻿import struct, os, math
-BASE=r'C:\Users\zhuzi\Documents\Grim-Dynasty\.tooling'
-p=os.path.join(BASE,'terrain-all','cliff03.msh')
+# Paths are resolved relative to this file, and the extracted game data is looked up through
+# the R1_SOURCE environment variable when it is set. The extracted meshes and animations are
+# not part of this repository: they come from the shipped game files and are produced by the
+# extraction steps described in docs/reverse-client. Point R1_SOURCE at that directory.
+BASE = os.path.dirname(os.path.abspath(__file__))
+SOURCE = os.environ.get('R1_SOURCE', BASE)
+p=os.path.join(BASE,'assets','mesh','cliff03.msh')
 d=open(p,'rb').read()
 mn=struct.unpack_from('<3f',d,28); mx=struct.unpack_from('<3f',d,40)
 vstart=80; nv=694; s=56
