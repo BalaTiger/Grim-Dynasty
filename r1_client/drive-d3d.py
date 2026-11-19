@@ -47,11 +47,20 @@ def load(path, name):
 # is only plus or minus 40 units, which is smaller than the visible ground, so a click near the
 # edge snapped to the boundary and the figure stopped short of it. 20 gives plus or minus 160
 # units, comfortably inside the 480 unit visible plate.
+# DEMO: how far the test grid extends, and which boxes are carved out of it. Neither is from
+# the original: the shipped world has an authored navmesh, not a carved test grid. These exist
+# so click to move and steering around a solid can be exercised.
 CELL_RANGE = 20
 BOXES = [
     nm.ObstacleBox(cx=-2.0, cz=-1.0, half_x=1.1, half_z=1.1),
     nm.ObstacleBox(cx=2.0, cz=1.5, half_x=1.1, half_z=0.9),
 ]
+
+# RECOVERED, by measurement rather than by a constant in the binary.
+#
+# RUN_SPEED is the root motion in hero01_run.anm: 24 intervals of 0.318019 units is 7.6324
+# units per cycle, and the cycle is 24 frames at 30 fps, so 7.6324 / 0.8 = 9.5406 units per
+# second. FPS = 30 is the authored rate of the clips, from the same measurement.
 RUN_SPEED = 9.5406
 FPS = 30.0
 
@@ -74,13 +83,17 @@ class Driver:
         # Treating the period as 25 frames played one extra key per lap: the step from the last
         # key back to the first measured 0.078 world units against a normal step of 0.174, and
         # that short step is the hitch at every loop.
-        self.idle_frames = 101   # hero01_idle.anm, used while standing
+        # The idle clip is read rather than assumed.
+        #
+        # This was a hardcoded 101, which happens to match hero01_idle.anm today but would
+        # silently desynchronise the moment a different clip is used. The same frames-minus-one
+        # rule applies for the same reason: the last key repeats the first.
+        idle = r1_anm.Clip(os.path.join(BASE, 'assets', 'anims', 'hero01_idle.anm'))
+        self.idle_frames = idle.frames - 1
         self.run_frames = run.frames - 1
         self.run_loop = (run.frames - 1) / FPS
+        self.idle_loop = (idle.frames - 1) / FPS
 
-        # Start just south of the two test obstacles so both are in view immediately. The
-        # carve boxes sit at (-2,-1) and (2,1.5), so spawning near (0,-9) puts them ahead of
-        # the camera instead of forty units behind it.
         # closest_cell takes CELL coordinates, not world coordinates: it compares against
         # cell.x and cell.z directly. Passing a world position here put the figure at cell
         # z=-9, that is world z=-72, far outside the area the test obstacles occupy.
@@ -413,9 +426,8 @@ class Driver:
         # character standing still. The idle period comes from its own frame count at the same
         # 30 fps the clips are authored at.
         if not self.moving:
-            frames = self.idle_frames
-            loop = frames / FPS
-            return ((self.anim_clock % loop) / loop * frames) % frames
+            loop = self.idle_loop
+            return ((self.anim_clock % loop) / loop * self.idle_frames) % self.idle_frames
         loop = self.run_loop
         return ((self.anim_clock % loop) / loop * self.run_frames) % self.run_frames
 

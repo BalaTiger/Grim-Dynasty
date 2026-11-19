@@ -29,18 +29,35 @@
 // ---------------------------------------------------------------- matrix helpers
 typedef struct { float m[16]; } mat4;
 
-// ---------------------------------------------------------------- recovered constants
-#define CELL_UNITS        8.0f      // GridSystem::defaultCellSpacing 0x41d1f0
-#define CAMERA_DISTANCE   15.0f     // GameCamera ctor 0x2be3b0, +0x56c
+// ---------------------------------------------------------------- constants
+//
+// Each line below is marked RECOVERED or DEMO. RECOVERED means the value came out of the
+// shipped binaries or data and the evidence is under docs/reverse-client. DEMO means it is a
+// choice made here to make the demo work, and it is not what the original does. Keeping the
+// two apart matters: a value that is merely plausible must not be mistaken for a finding.
+
+// RECOVERED: GridSystem::defaultCellSpacing 0x41d1f0 is 8,8,8.
+#define CELL_UNITS        8.0f
+
+// RECOVERED: CameraPitchDefault in ingameui/hud.tpl is 40 degrees, with CameraPitchMin 30 and
+// CameraPitchMax 50. Note that the camera also reads a live distance from g_camDistance below,
+// which starts at CameraDistanceDefault 40; this pitch is the only fixed camera angle.
 #define CAMERA_PITCH_DEG  40.0f
-#define CAMERA_FOVY       1.0471975803375244f   // pi/3, Camera::Camera 0x448e0 +0x34
-#define CAMERA_NEAR       1.0f      // +0x570
-// The main camera's far plane was not recovered. 100.0 came from gameproxies.tpl's
-// mmCameraFarPlane, which is the minimap camera, and reusing it here was the mistake that
-// left the top tenth of the screen empty once the distance moved to 40: the top row of the
-// view reaches ground 152 units away, so a 100 unit far plane clips it. 400 is a rendering
-// necessity for this demo, not a shipped value, and is labelled as such.
+
+// RECOVERED: Camera::Camera 0x448e0 writes the field of view at +0x34, and this is pi/3. The
+// minimap camera's mmCameraFOV in gameproxies.tpl is also 60, which agrees.
+#define CAMERA_FOVY       1.0471975803375244f
+
+// DEMO: the main camera's near plane was not recovered. 1.0 is a conventional value.
+#define CAMERA_NEAR       1.0f
+// DEMO: the main camera's far plane was not recovered.
+//
+// 100.0 had been used here on the strength of gameproxies.tpl's mmCameraFarPlane, but that is
+// the minimap camera, not the world camera, and at the shipped 40 unit distance it clipped the
+// top tenth of the screen because the top row of the view reaches ground 152 units away. 400 is
+// chosen so the ground fills the frame; it is not a shipped value.
 #define CAMERA_FAR        400.0f
+
 
 // ---------------------------------------------------------------- globals
 static ID3D11Device*           g_device = NULL;
@@ -940,6 +957,12 @@ int main(void)
     // 30 half cells is 480 units of ground, which keeps the plate edge outside the view at
     // the shipped 40 unit camera distance. The edge of the old 12 cell plate would have been
     // visible at 40 units even with a larger far plane.
+    // DEMO terrain.
+    //
+    // The ground is a flat plane at y = 0, 30 cells either side, with the slate texture tiled
+    // every 24 units. The original has a real heightfield reached through Terrain::GetHeight
+    // 0x1cc700, and a different tiling. The plate size and the tile size are both choices made
+    // here so the frame is filled at the shipped camera distance.
     if (!buildTerrain(30, 24.0f)) return 1;
     // Input is delivered through a small file rather than a shared mapping.
     //
@@ -1024,7 +1047,14 @@ int main(void)
         c.worldViewProjection = wvp;
         c.normalMatrix = matIdentity();
         c.cameraOrigin[0] = eyeX; c.cameraOrigin[1] = eyeY; c.cameraOrigin[2] = eyeZ;
-        // light from above and slightly toward the camera, matching the pitch
+        // DEMO lighting.
+        //
+        // None of the four colours below came from the original. The shipped terrain shader
+        // takes shadow samplers, a bump sampler and an opacity sampler, and its exact ambient
+        // and directional expression was not recovered, so these are a hemispheric ambient
+        // plus one directional lobe chosen to look plausible against the real slate texture.
+        // They are not a finding, and anything that compares shading to the original will
+        // disagree here.
         c.lightPosition[0] = 0.28f; c.lightPosition[1] = 0.86f; c.lightPosition[2] = -0.42f;
         c.lightColor[0] = 1.0f; c.lightColor[1] = 0.97f; c.lightColor[2] = 0.92f; c.lightColor[3] = 1.0f;
         c.groundAmbientColor[0] = 0.10f; c.groundAmbientColor[1] = 0.11f; c.groundAmbientColor[2] = 0.09f;
