@@ -1,0 +1,28 @@
+{
+ "schema": "grim-dynasty-r1-navmesh-visual-v1",
+ "question": "Does the shipped game derive blocking from the visual mesh, or are the two authored separately?",
+ "answer": "Separately, and the blocking geometry is a small set of oriented boxes accumulated per scene object. The visual mesh is never read to build the navigation mesh.",
+ "the_chain": {
+  "Level::CreatePathMesh 0x18012e290": "loads the region, then walks the regions returned by World::GetRegionsInBox and asks NavMeshBuilder to produce a NavMesh for each",
+  "NavMeshBuilder::Create 0x180106f90": "overload taking Level const*",
+  "NavMeshBuilder::Create 0x180107c00": "overload taking Entity const* plus a bool",
+  "NavMeshBuilder::Create 0x180108470": "overload taking Portal const*, so doorways are their own case",
+  "NavMeshBuilder::AddBox 0x1801063b0": "private; takes OBBox const& and a NavMesh::Face. Inside Create(Entity) the body computes an OBBox at a stack local and calls AddBox(this, &local_178, 0), then CreateNavMesh",
+  "NavMeshBuilder::AddQuadXZ 0x180105df0": "private; takes Vec3 const& centre and a float, so a flat square footprint",
+  "NavMeshBuilder::CreateNavMesh 0x180106c50": "turns the accumulated boxes and quads into the mesh"
+ },
+ "what_this_means": {
+  "the_blocking_is_a_primitive_list": "the builder only ever adds boxes and flat quads. There is no path from triangle data of a .msh into it.",
+  "the_input_is_scene_objects": "Level, Entity and Portal. A level artist places entities and those entities carry an oriented bounding box, which is what becomes impassable.",
+  "OBBox_not_AABB": "an oriented box, so blocking volumes can be rotated. A footprint axis aligned rectangle would need AddQuadXZ instead.",
+  "consequence_for_this_project": "the two test solids in drive-d3d.py must be the single source of truth. The carve boxes and the drawn boxes have to be derived from one declaration, or the player is shown a solid that does not block, or blocked by something invisible, which is exactly the mismatch that prompted this."
+ },
+ "debug_side_evidence": "GAME::Level::RenderPathMeshes 0x180130e00 exists, which draws the path mesh itself. The engine shipping a way to display the navigation mesh separately from the art is consistent with the two being distinct.",
+ "what_this_does_not_settle": {
+  "how_the_artist_authors_the_box": "whether the OBBox is hand placed, taken from the render mesh's bounds, or from a separate collision mesh in the model file. Entity appears to carry it, but where the editor writes it was not traced.",
+  "the_exact_import_rule": "a modder facing question is whether the box equals the mesh bounds. The builder taking an OBBox from an Entity suggests the entity supplies it, and the value could equally come from an authored field or from the mesh bounds computed at import. This was not determined."
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-navmesh-vs-visual-20261120.json"
+ ]
+}

@@ -85,6 +85,9 @@ static ID3D11Buffer*           g_vb = NULL;
 static ID3D11Buffer*           g_ib = NULL;
 static ID3D11Buffer*           g_cb = NULL;
 static ID3D11Texture2D*        g_tex = NULL;
+// Level geometry: the two boxes carved out of the navigation grid, drawn so the player can see
+// what the navigator treats as solid. A game cannot ask a player to route around an invisible
+// wall, so this is level visibility rather than a debug aid.
 static ID3D11ShaderResourceView* g_texView = NULL;
 static ID3D11SamplerState*     g_sampler = NULL;
 // Ground normal map, recovered from resources\Level Art.arc alongside the diffuse.
@@ -566,6 +569,106 @@ typedef struct {
     float shadowParams[4];   // x = shadowIntensity, AmbianceManager::GetShadowIntensity
 } TerrainConstants;
 
+// ---------------------------------------------------------------- level solids
+//
+// The solids use the shipped rock mesh, rock02.msh, the way the game does: a real piece of
+// level art drawn at an entity's transform. What makes it a wall is the carve box, not the
+// mesh, which is the split the engine itself keeps: NavMeshBuilder only ever accumulates
+// oriented boxes and flat quads (AddBox 0x1801063b0, AddQuadXZ 0x180105df0) and never reads
+// triangle data from a model.
+//
+// The mesh is exported normalised: centred on the origin, longest side 2.0 units. Scaling it
+// onto a carve box and translating it are baked into the vertex buffer here, so the draw uses
+// the plain camera matrix exactly like the terrain. Composing a placement matrix with the
+// camera instead produced products whose fourth row or column carried the translation, which
+// makes w depend on the vertex and folds geometry toward the screen centre.
+#define LEVEL_SOLID_COUNT 2
+
+typedef struct { float x, y, z; float nx, ny, nz; float u, v; } SolidVertex;
+
+typedef struct {
+    ID3D11Buffer* vb;
+    ID3D11Buffer* ib;
+    UINT          indexCount;
+} LevelSolid;
+
+static LevelSolid g_solids[LEVEL_SOLID_COUNT];
+static int        g_solidCount = 0;
+
+static int buildLevelSolids(void)
+{
+    // Must stay in step with the carve boxes in drive-d3d.py, which are the source of truth for
+    // what blocks. A mismatch here would show the player a solid that does not block, or block
+    // where nothing is drawn.
+    static const float centre[LEVEL_SOLID_COUNT][2] = { { -2.0f, -1.0f }, { 2.0f, 1.5f } };
+    static const float half[LEVEL_SOLID_COUNT][3]   = { { 1.1f, 0.9f, 1.1f }, { 1.1f, 0.9f, 0.9f } };
+
+    FILE* f = fopen("assets/derived/obstacle_mesh.bin", "rb");
+    if (!f) { printf("obstacle mesh missing\n"); return 0; }
+    unsigned int nv = 0, ntri = 0;
+    if (fread(&nv, 4, 1, f) != 1 || fread(&ntri, 4, 1, f) != 1) { fclose(f); return 0; }
+    if (nv == 0 || nv > 65535 || ntri == 0) { fclose(f); printf("obstacle mesh header bad\n"); return 0; }
+
+    SolidVertex* src = (SolidVertex*)malloc(sizeof(SolidVertex) * nv);
+    unsigned short* idx = (unsigned short*)malloc(sizeof(unsigned short) * ntri * 3);
+    if (!src || !idx) { free(src); free(idx); fclose(f); return 0; }
+    if (fread(src, sizeof(SolidVertex), nv, f) != nv ||
+        fread(idx, sizeof(unsigned short), ntri * 3, f) != ntri * 3) {
+        free(src); free(idx); fclose(f); printf("obstacle mesh truncated\n"); return 0;
+    }
+    fclose(f);
+
+    for (int k = 0; k < LEVEL_SOLID_COUNT; ++k) {
+        const float cx = centre[k][0], cz = centre[k][1];
+        const float hx = half[k][0], hy = half[k][1], hz = half[k][2];
+
+        // The exported mesh is centred on the origin with its longest side at 2.0, so a half
+        // extent of h maps a unit half extent to h. The mesh is then lifted so its lowest point
+        // sits on the ground.
+        float lo = src[0].y;
+        for (unsigned int i = 1; i < nv; ++i) if (src[i].y < lo) lo = src[i].y;
+
+        SolidVertex* dst = (SolidVertex*)malloc(sizeof(SolidVertex) * nv);
+        if (!dst) { free(src); free(idx); return 0; }
+        for (unsigned int i = 0; i < nv; ++i) {
+            dst[i] = src[i];
+            dst[i].x = src[i].x * hx + cx;
+            dst[i].y = (src[i].y - lo) * hy + hy;   // stand it on the ground, centre at hy
+            dst[i].z = src[i].z * hz + cz;
+        }
+
+        D3D11_BUFFER_DESC bd;
+        D3D11_SUBRESOURCE_DATA sd;
+        ZeroMemory(&bd, sizeof(bd));
+        bd.Usage = D3D11_USAGE_IMMUTABLE;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        bd.ByteWidth = sizeof(SolidVertex) * nv;
+        ZeroMemory(&sd, sizeof(sd));
+        sd.pSysMem = dst;
+        if (FAILED(g_device->lpVtbl->CreateBuffer(g_device, &bd, &sd, &g_solids[k].vb))) {
+            free(dst); free(src); free(idx); return 0;
+        }
+
+        ZeroMemory(&bd, sizeof(bd));
+        bd.Usage = D3D11_USAGE_IMMUTABLE;
+        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        bd.ByteWidth = sizeof(unsigned short) * ntri * 3;
+        ZeroMemory(&sd, sizeof(sd));
+        sd.pSysMem = idx;
+        if (FAILED(g_device->lpVtbl->CreateBuffer(g_device, &bd, &sd, &g_solids[k].ib))) {
+            free(dst); free(src); free(idx); return 0;
+        }
+
+        g_solids[k].indexCount = ntri * 3;
+        free(dst);
+    }
+    free(src);
+    free(idx);
+    g_solidCount = LEVEL_SOLID_COUNT;
+    printf("level solids from rock02.msh: %u verts, %u tris, %d instances\n", nv, ntri, g_solidCount);
+    return 1;
+}
+
 // ---------------------------------------------------------------- character
 typedef struct { float x,y,z; float nx,ny,nz; float u,v; unsigned char bi[4]; float bw[4]; } CharVertex;
 // sizeof(CharVertex) must be 52: 3+3+2 floats then 4 bytes then 4 floats, no padding
@@ -1026,6 +1129,7 @@ int main(void)
     // picked up instead.
     remove("input_click.bin");
 
+    if (!buildLevelSolids()) printf("level solid geometry failed\n");
     const int haveChar = loadCharacter();
 
     D3D11_RASTERIZER_DESC rd;
@@ -1175,13 +1279,66 @@ int main(void)
 
         static int skipTerrain = -1;
         if (skipTerrain < 0) skipTerrain = getenv("R1_CHAR_ONLY") ? 1 : 0;
-        if (!skipTerrain)
+        // R1_SOLIDS_ONLY draws the level solids on their own, which is the only way to tell
+        // whether they are being drawn at all: against the textured ground a solid tinted close
+        // to the ground measures the same average colour, so a frame grab cannot separate the
+        // two. Alone on the clear colour there is nothing to hide behind.
+        static int solidsOnly = -1;
+        if (solidsOnly < 0) solidsOnly = getenv("R1_SOLIDS_ONLY") ? 1 : 0;
+        if (!skipTerrain && !solidsOnly)
             g_context->lpVtbl->DrawIndexed(g_context, g_indexCount, 0, 0);
+
+        // ---- level solids
+        //
+        // Drawn with the camera matrix untouched. The world positions are already in the vertex
+        // data, so this is the same call the terrain makes and needs no matrix composition.
+        if (g_solidCount > 0) {
+            UINT bstride = sizeof(SolidVertex), boff = 0;
+            g_context->lpVtbl->IASetInputLayout(g_context, g_layout);
+            g_context->lpVtbl->VSSetShader(g_context, g_vs, NULL, 0);
+            g_context->lpVtbl->PSSetShader(g_context, g_ps, NULL, 0);
+            g_context->lpVtbl->VSSetConstantBuffers(g_context, 0, 1, &g_cb);
+            g_context->lpVtbl->PSSetConstantBuffers(g_context, 0, 1, &g_cb);
+            g_context->lpVtbl->PSSetShaderResources(g_context, 0, 1, &g_texView);
+            g_context->lpVtbl->PSSetSamplers(g_context, 0, 1, &g_sampler);
+            if (g_bumpView) {
+                g_context->lpVtbl->PSSetShaderResources(g_context, 1, 1, &g_bumpView);
+                g_context->lpVtbl->PSSetSamplers(g_context, 1, 1, &g_bumpSampler);
+            }
+
+            TerrainConstants bc;
+            ZeroMemory(&bc, sizeof(bc));
+            bc.world = matIdentity();
+            bc.worldViewProjection = wvp;      // exactly what the terrain uses
+            bc.normalMatrix = matIdentity();
+            memcpy(bc.cameraOrigin, c.cameraOrigin, sizeof(bc.cameraOrigin));
+            memcpy(bc.lightPosition, c.lightPosition, sizeof(bc.lightPosition));
+            memcpy(bc.lightColor, c.lightColor, sizeof(bc.lightColor));
+            memcpy(bc.groundAmbientColor, c.groundAmbientColor, sizeof(bc.groundAmbientColor));
+            memcpy(bc.skyAmbientColor, c.skyAmbientColor, sizeof(bc.skyAmbientColor));
+            bc.diffuseColor[0] = 0.55f; bc.diffuseColor[1] = 0.62f;
+            bc.diffuseColor[2] = 0.95f; bc.diffuseColor[3] = 1.0f;
+            memcpy(bc.fogParams, c.fogParams, sizeof(bc.fogParams));
+            memcpy(bc.shadowParams, c.shadowParams, sizeof(bc.shadowParams));
+
+            D3D11_MAPPED_SUBRESOURCE bmap;
+            if (SUCCEEDED(g_context->lpVtbl->Map(g_context, (ID3D11Resource*)g_cb, 0,
+                                                 D3D11_MAP_WRITE_DISCARD, 0, &bmap))) {
+                memcpy(bmap.pData, &bc, sizeof(bc));
+                g_context->lpVtbl->Unmap(g_context, (ID3D11Resource*)g_cb, 0);
+            }
+
+            for (int k = 0; k < g_solidCount; ++k) {
+                g_context->lpVtbl->IASetVertexBuffers(g_context, 0, 1, &g_solids[k].vb, &bstride, &boff);
+                g_context->lpVtbl->IASetIndexBuffer(g_context, g_solids[k].ib, DXGI_FORMAT_R16_UINT, 0);
+                g_context->lpVtbl->DrawIndexed(g_context, g_solids[k].indexCount, 0, 0);
+            }
+        }
 
         // ---- character
         static int drawChar = -1;
         if (drawChar < 0) { const char* e = getenv("R1_NO_CHAR"); drawChar = e ? 0 : 1; }
-        if (haveChar && drawChar) {
+        if (haveChar && drawChar && !solidsOnly) {
             static int initDone = 0;
             if (!initDone) { initDone = 1; }
 

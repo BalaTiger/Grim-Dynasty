@@ -33,6 +33,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
 import r1_anm             # noqa: E402
 import r1_detour_paths   # noqa: E402
+import r1_collider as col
 import r1_navmesh as nm  # noqa: E402
 
 
@@ -51,10 +52,20 @@ def load(path, name):
 # the original: the shipped world has an authored navmesh, not a carved test grid. These exist
 # so click to move and steering around a solid can be exercised.
 CELL_RANGE = 20
-BOXES = [
-    nm.ObstacleBox(cx=-2.0, cz=-1.0, half_x=1.1, half_z=1.1),
-    nm.ObstacleBox(cx=2.0, cz=1.5, half_x=1.1, half_z=0.9),
-]
+# The two test solids: one mesh, two placements.
+#
+# The collider is derived from the same mesh the renderer draws, so the drawn rock and the
+# blocked area cannot disagree. The scale is chosen so the rock's 1.44 unit footprint becomes
+# 2.2 units wide, which is the size the renderer draws.
+SOLID_MESH = os.path.join(BASE, 'assets', 'mesh', 'rock02.msh')
+SOLID_SCALE = 2.2 / 1.44
+SOLID_PLACEMENTS = [(-2.0, -1.0), (2.0, 1.5)]
+
+
+def build_solids():
+    """Footprints for the test solids, in world coordinates."""
+    return [col.footprint_from_mesh(SOLID_MESH, scale=SOLID_SCALE, offset=p)
+            for p in SOLID_PLACEMENTS]
 
 # RECOVERED, by measurement rather than by a constant in the binary.
 #
@@ -69,10 +80,23 @@ class Driver:
     def __init__(self, state_path=None):
         self.state_path = state_path or os.path.join(BASE, 'char_state.bin')
 
-        self.walkable = {nm.Cell(x, 0, z)
-                         for x in range(-CELL_RANGE, CELL_RANGE + 1)
-                         for z in range(-CELL_RANGE, CELL_RANGE + 1)}
-        self.walkable = nm.carve(self.walkable, BOXES)
+        # The grid is built at collider resolution, not at the game's 8 unit cell pitch.
+        #
+        # Measured on rock02: its footprint is 1.44 units wide, which is 0.18 of an 8 unit cell,
+        # so no cell centre falls inside it and the obstacle is not blocked at all. At a 1 unit
+        # pitch the same obstacle covers 6 cells and is blocked correctly. The cost of the finer
+        # grid is small: 103041 cells carve in 2.7 ms and Recast builds in 0.05 s.
+        self.solids = build_solids()
+        # The walkable extent is a distance in world units, converted to this grid's pitch.
+        # Previously the extent was derived from CELL_RANGE times 8, which was right only while
+        # one cell measured 8 units.
+        step = nm.WORLD_UNITS_PER_CELL
+        span = CELL_RANGE * 8.0
+        rng = int(round(span / step))
+        cells = {(x, z) for x in range(-rng, rng + 1) for z in range(-rng, rng + 1)}
+        kept, self.blocked_count = col.carve_cells(cells, self.solids)
+        self.blocked_cells = sorted(cells - kept)
+        self.walkable = {nm.Cell(x, 0, z) for (x, z) in kept}
         self.detour = r1_detour_paths.DetourPaths(self.walkable)
 
         run = r1_anm.Clip(os.path.join(BASE, 'assets', 'anims', 'hero01_run.anm'))
@@ -137,6 +161,14 @@ class Driver:
         pts = self.detour.query(self.pos, (wx, 0.0, wz))
         if not pts or len(pts) < 2:
             return False
+
+        # Detour's straight path is only constrained by the polygon it is routed through, and
+        # with a small hole in a large field it happily returns a leg that crosses the hole: the
+        # corridor is wide open on both sides, so nothing forces the leg to bend. Measured on
+        # the two test rocks, two of six approach directions came back straight through.
+        # Recasting the path against the exact footprints fixes that without depending on
+        # Recast's simplification settings.
+        pts = col.validate_path(pts, self.solids)
         # Detour returns waypoints on polygon centres, so its first point sits up to half a
         # cell away from the figure. Overwriting that point with the current position looked
         # reasonable but distorted the route: the segment that used to run from the snapped

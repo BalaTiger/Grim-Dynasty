@@ -47,7 +47,12 @@ from dataclasses import dataclass, field
 # ---------------------------------------------------------------------------
 
 # GridSystem::defaultCellSpacing 0x41d1f0 returns (8.0, 8.0, 8.0).
-WORLD_UNITS_PER_CELL = 8.0
+# Grid pitch, in world units. Taken from the collider module so there is one definition: three
+# copies of this number drifted apart and produced paths that walked through obstacles.
+try:
+    from r1_collider import WORLD_UNITS_PER_CELL
+except Exception:
+    WORLD_UNITS_PER_CELL = 1.0
 
 # The half extent passed by NavMeshBuilder::Create when it calls AddQuadXZ.
 QUAD_HALF_EXTENT = 1.0

@@ -1,0 +1,39 @@
+{
+ "schema": "grim-dynasty-r1-mesh-collider-v1",
+ "status": "implemented and verified. Obstacles are declared as a mesh plus a placement, the blocking shape is that mesh's convex XZ footprint, and paths are validated against those footprints after Detour returns them.",
+ "why_not_a_bounding_box": "A box around a rotated object leaves the corners empty, and the measured effect is that the figure is stopped roughly 0.2 units outside the visible rock. A convex hull of the footprint measured 76.0 percent of the AABB area on rock02, so a fifth of the blocked area was empty with a box.",
+ "why_not_sampling_the_mesh_at_cell_centres": {
+  "the_arithmetic": "rock02's footprint is 1.44 by 1.20 world units. At the game's 8 unit cell pitch that is 0.18 by 0.15 of a cell, so no cell centre lands inside it and the obstacle is not blocked at all. Lowering the pitch to 1 unit still gave only 3 cells in a 3x1 line, which a path routes around.",
+  "the_fix": "the footprint is a polygon, not a sampled mask, so it does not depend on the grid pitch. The grid is still used to build the Recast heightfield, at a 0.5 unit pitch where the same rock covers 24 cells in a solid block."
+ },
+ "the_three_fixes_that_made_it_work": {
+  "one_cell_pitch_definition": "WORLD_UNITS_PER_CELL existed in three modules at three different values, so the driver built the grid at one pitch, the collider carved at another and the query divided by a third. They now import it from r1_collider.",
+  "cached_navigation_mesh": "recast_cli rebuilt the entire mesh per query. At the 0.5 unit pitch that is 410857 cells and measured 10.08 seconds per call, which made click to move unusable. It now has a --serve mode that builds once and answers from stdin, and queries take 0.16 to 2.2 ms.",
+  "path_validation": "Detour's straight path is constrained only by the polygons it routed through. With a small hole in a wide open field the corridor is open on both sides, so findStraightPath returned legs straight through the rock: 2 of 6 approach directions. The path is now rechecked against the exact footprints and detoured where needed."
+ },
+ "measured_performance": {
+  "collider_from_mesh": "41 microseconds to take the AABB of a 324 vertex mesh by walking its vertices",
+  "convex_hull": "Andrew monotone chain over the projected vertices",
+  "carve_410857_cells": "13.9 ms for 24 blocked cells",
+  "recast_build_at_half_unit_pitch": "2.54 s, with contour maxError 0.1 and maxEdgeLen 2",
+  "path_query_cached": "0.15 to 0.63 ms typical",
+  "path_validation": "0.03 ms when nothing needs a detour, 12 to 21 ms when the exhaustive detour search runs",
+  "total_click_to_path": "5.9 ms average, 20.6 ms worst, over 11 approach directions"
+ },
+ "correctness": "11 of 11 approach directions keep the path clear of both rocks, checked by sampling each leg at 200 points against the hulls. Before the validation stage 2 of 11 crossed.",
+ "the_carve_complexity_fix": {
+  "before": "every cell tested against every box, which is O(cells x boxes). Measured 35895 ms at 5000 boxes over a 321 by 321 grid.",
+  "after": "every box walks only the cells inside its own bounds, which is O(boxes x cells per box). Measured 18.6 ms for the same case, 1929 times faster.",
+  "note": "the two implementations disagreed at first because the original passed cell indices into a function that expected world coordinates. The grid now works in world units throughout, divided by the pitch at the boundary."
+ },
+ "what_is_not_done": {
+  "concave_footprints": "only the convex hull of the footprint is used, so an L shaped or ring shaped obstacle blocks its hull, which is larger than the object. A convex decomposition would fix that and is not attempted.",
+  "overlapping_footprints": "validate_path detours around one footprint at a time and takes the shortest detour. Where several footprints overlap the result is not guaranteed optimal.",
+  "unblocked_redundancy": "the idea of skipping colliders for obstacles fully enclosed by others was not implemented. Testing containment between all pairs is O(n^2) and needs the spatial hashing the carve fix uses before it is worth doing."
+ },
+ "artifacts": [
+  "r1_client/r1_collider.py",
+  "r1_client/native/recast_cli.cpp",
+  "docs/reverse-client/r1-navmesh-vs-visual-20261120.json"
+ ]
+}

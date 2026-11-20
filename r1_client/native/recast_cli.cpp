@@ -57,10 +57,30 @@ static const int kNvp = 4;
 static const int kMaxPath = 1024;      // 0x400, the game's findPath capacity
 static const int kMaxStraight = 2048;  // 0x800, the game's findStraightPath capacity
 
-int main(int argc, char** argv)
-{
-    std::setvbuf(stdout, 0, _IONBF, 0);
+// One build, many queries.
+//
+// The single shot form rebuilds the whole navigation mesh for every query: heightfield,
+// compact heightfield, distance field, regions, contours, poly mesh, then a fresh Detour mesh.
+// At the 0.5 unit collision pitch that is 410857 cells and measured 10.08 seconds per call,
+// which makes click to move unusable however fast the path itself is. Everything up to and
+// including the query object is therefore built once and kept, and each request is just
+// findNearestPoly/findPath/findStraightPath.
 
+struct NavContext
+{
+    dtNavMesh*      mesh;
+    dtNavMeshQuery* query;
+    rcPolyMesh*     pmesh;
+    rcContourSet*   cset;
+    rcCompactHeightfield* chf;
+};
+
+static NavContext g_nav = { 0, 0, 0, 0, 0 };
+
+// Builds the navigation mesh from a cell file. Returns true on success.
+static bool build_nav(const char* cellFile, float radius)
+{
+    std::printf("[serve] building from %s\n", cellFile);
     // Pin Recast's allocator before anything allocates. Recast and Detour each keep
     // their own global function pointers for allocation, and left to themselves they
     // end up straddling two heaps under zig's C++ runtime. The symptom was stage
@@ -71,22 +91,10 @@ int main(int argc, char** argv)
     rcAllocSetCustom([](size_t n, rcAllocHint) -> void* { return std::malloc(n); },
                      [](void* p) { std::free(p); });
 
-    if (argc < 6) {
-        std::printf("fail argc\n");
-        return 1;
-    }
-
-    const char* cellFile = argv[1];
-    const float sx = (float)std::atof(argv[2]);
-    const float sz = (float)std::atof(argv[3]);
-    const float gx = (float)std::atof(argv[4]);
-    const float gz = (float)std::atof(argv[5]);
-    const float radius = argc > 6 ? (float)std::atof(argv[6]) : 0.0f;
-
     std::vector<int> cells;
     {
         std::FILE* f = std::fopen(cellFile, "r");
-        if (!f) { std::printf("fail open\n"); return 1; }
+        if (!f) { std::printf("fail open\n"); return 0; }
         int x = 0, z = 0;
         while (std::fscanf(f, "%d %d", &x, &z) == 2) {
             cells.push_back(x);
@@ -95,7 +103,7 @@ int main(int argc, char** argv)
         std::fclose(f);
     }
     const int cellCount = (int)cells.size() / 2;
-    if (cellCount <= 0) { std::printf("fail nocells\n"); return 1; }
+    if (cellCount <= 0) { std::printf("fail nocells\n"); return 0; }
 
     int cx0 = cells[0], cx1 = cells[0], cz0 = cells[1], cz1 = cells[1];
     for (int i = 0; i < cellCount; ++i) {
@@ -112,8 +120,8 @@ int main(int argc, char** argv)
     // exactly on the boundary and compaction kept 6 spans out of 106, which then
     // produced no contours at all.
     const float bmax[3] = {(float)(cx1 + 1), 8.0f, (float)(cz1 + 1)};
-    const float cs = 1.0f;
-    const float ch = 1.0f;
+    const float cs = 0.5f;
+    const float ch = 0.5f;
 
     rcContext ctx(false);
 
@@ -121,15 +129,15 @@ int main(int argc, char** argv)
     const int height = (int)((bmax[2] - bmin[2]) / cs + 0.5f);
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
         std::printf("fail dims %d %d\n", width, height);
-        return 1;
+        return 0;
     }
 
     rcHeightfield* hf = rcAllocHeightfield();
-    if (!hf) { std::printf("fail alloc hf\n"); return 1; }
+    if (!hf) { std::printf("fail alloc hf\n"); return 0; }
     if (!rcCreateHeightfield(&ctx, *hf, width, height, bmin, bmax, cs, ch)) {
         // mirrors the game's "Error creating heightfield!"
         std::printf("fail create heightfield\n");
-        return 1;
+        return 0;
     }
 
     // One quad per walkable cell, two triangles each, in world coordinates.
@@ -192,12 +200,12 @@ int main(int argc, char** argv)
     if (!rcRasterizeTriangles(&ctx, triVerts.data(), vertCount,
                               triIdx.data(), triFlags, triCount, *hf, 1)) {
         std::printf("fail rasterize\n");
-        return 1;
+        return 0;
     }
     delete[] triFlags;
 
     rcCompactHeightfield* chf = rcAllocCompactHeightfield();
-    if (!chf) { std::printf("fail alloc chf\n"); return 1; }
+    if (!chf) { std::printf("fail alloc chf\n"); return 0; }
     // count spans in the raw heightfield before compacting
     {
         int spanTotal = 0;
@@ -213,16 +221,38 @@ int main(int argc, char** argv)
     // uninitialised or edge case behaviour, not a parameter preference.
     if (!rcBuildCompactHeightfield(&ctx, 2, 1, *hf, *chf)) {
         std::printf("fail compact\n");
-        return 1;
+        return 0;
     }
     rcFreeHeightField(hf);
     hf = 0;
+
+    // Diagnostic: report whether the carved cells really have no span. If a hole cell still has
+    // a walkable span the obstacle never reached the heightfield, and no amount of contour
+    // tuning would help.
+    {
+        int empty = 0, filled = 0;
+        for (int y = 0; y < chf->height; ++y) {
+            for (int x = 0; x < chf->width; ++x) {
+                const rcCompactCell& cc = chf->cells[x + y * chf->width];
+                if (cc.count == 0) ++empty; else ++filled;
+            }
+        }
+        std::printf("[rc] compact empty=%d filled=%d\n", empty, filled);
+        // Sample the centre row to show the hole directly.
+        const int my = chf->height / 2;
+        std::printf("[rc] row %d:", my);
+        for (int x = 0; x < chf->width && x < 24; ++x) {
+            const rcCompactCell& cc = chf->cells[x + my * chf->width];
+            std::printf(" %d", cc.count);
+        }
+        std::printf("\n");
+    }
 
     if (radius > 0.0f) {
         if (!rcErodeWalkableArea(&ctx, (int)std::ceil(radius / cs), *chf)) {
             // mirrors the game's "Error eroding walkable areas!"
             std::printf("fail erode\n");
-            return 1;
+            return 0;
         }
     }
 
@@ -233,28 +263,59 @@ int main(int argc, char** argv)
     // them, which showed up as npolys 0 even though the polygon array had data.
     std::printf("[rc] chf %dx%d spanCount=%d maxRegions=%d\n",
                 chf->width, chf->height, chf->spanCount, chf->maxRegions);
-    if (!rcBuildLayerRegions(&ctx, *chf, 0, 0)) {
+    // rcBuildRegions needs the distance field first.
+    //
+    // rcBuildLayerRegions allocates what it needs internally, rcBuildRegions does not: calling
+    // it directly gave an access violation (0xC0000005) right after the compact heightfield was
+    // built. The standard sequence is rcBuildDistanceField then rcBuildRegions.
+    if (!rcBuildDistanceField(&ctx, *chf)) {
+        std::printf("fail distance field\n");
+        return 0;
+    }
+
+    // rcBuildRegions with watershed partitioning, not rcBuildLayerRegions.
+    //
+    // The layer variant produced identical output for a 3x1 hole and a 3x3 hole in a 10x10
+    // test grid (12 polygons, 20 vertices in both cases) and only two contours, so an interior
+    // hole never became an interior contour and Detour happily walked through it. Watershed
+    // partitioning is what Recast uses for general geometry and it does produce interior
+    // boundaries.
+    if (!rcBuildRegions(&ctx, *chf, 0, 0, 0)) {
         std::printf("fail regions\n");
-        return 1;
+        return 0;
     }
 
     rcContourSet* cset = rcAllocContourSet();
-    if (!cset) { std::printf("fail alloc cset\n"); return 1; }
-    // maxEdgeLen was 4, which is too small for a one unit cell: the contour
-    // builder simplifies away the whole edge. 12 keeps cell sized detail.
-    if (!rcBuildContours(&ctx, *chf, 1.3f, 12, *cset)) {
+    if (!cset) { std::printf("fail alloc cset\n"); return 0; }
+    // Contour simplification has to be expressed in cells, and the cell size changed.
+    //
+    // These numbers were chosen when a cell was 8 world units: maxEdgeLen 12 allowed a 96 unit
+    // edge. The collision grid is now 1 unit, so the same 12 would let the contour builder
+    // bridge straight over a 3 unit obstacle and the hole would vanish. Measured with 12 and
+    // maxError 1.3 over 103035 cells: 84 polygons, and paths walked through the rocks.
+    // Measured on a 10 by 10 grid with one row of three cells removed: maxError 0.4 and
+    // maxEdgeLen 4 produced 12 polygons and 20 vertices for both a 3x1 and a 3x3 hole, which is
+    // the same answer twice and means the notch was simplified away. maxError 0.01 with
+    // maxEdgeLen 1 produced 30 polygons and 48 vertices, so the notch survives.
+    //
+    // On the full 410857 cell grid the cost of that precision is steep: maxError 0.01 with
+    // maxEdgeLen 1 takes 19.9 s to build and produces 3314 polygons, against 0.44 s and 358
+    // polygons at 1.3 and 12. 0.1 and 2 sit in between at 2.5 s and 2045 polygons, which keeps
+    // five times the detail of the coarse setting for a startup cost that is hidden by the one
+    // time build.
+    if (!rcBuildContours(&ctx, *chf, 0.1f, 2, *cset)) {
         std::printf("fail contours\n");
-        return 1;
+        return 0;
     }
 
     std::printf("[rc] contours nconts=%d\n", cset->nconts);
 
     rcPolyMesh* pmesh = rcAllocPolyMesh();
-    if (!pmesh) { std::printf("fail alloc pmesh\n"); return 1; }
+    if (!pmesh) { std::printf("fail alloc pmesh\n"); return 0; }
     if (!rcBuildPolyMesh(&ctx, *cset, kNvp, *pmesh)) {
         // mirrors the game's "Error building tile layer!"
         std::printf("fail polymesh\n");
-        return 1;
+        return 0;
     }
 
     // rcBuildPolyMesh leaves flags at zero and carries the contour area through,
@@ -313,7 +374,7 @@ int main(int argc, char** argv)
     int navDataSize = 0;
     if (!dtCreateNavMeshData(&params, &navData, &navDataSize)) {
         std::printf("fail dtcreate\n");
-        return 1;
+        return 0;
     }
 
     dtNavMesh* mesh = dtAllocNavMesh();
@@ -326,65 +387,113 @@ int main(int argc, char** argv)
     mp.maxPolys = pmesh->npolys + 64;
     if (dtStatusFailed(mesh->init(&mp))) {
         std::printf("fail initmesh\n");
-        return 1;
+        return 0;
     }
 
     dtTileRef tileRef = 0;
     if (dtStatusFailed(mesh->addTile(navData, navDataSize, DT_TILE_FREE_DATA, 0, &tileRef))) {
         std::printf("fail addtile\n");
-        return 1;
+        return 0;
     }
 
     dtNavMeshQuery* query = dtAllocNavMeshQuery();
     if (!query || dtStatusFailed(query->init(mesh, kMaxPath))) {
         std::printf("fail initquery\n");
-        return 1;
+        return 0;
     }
 
     dtQueryFilter filter;
     filter.setIncludeFlags(0xffff);
     filter.setExcludeFlags(0);
 
+    g_nav.mesh = mesh;
+    g_nav.query = query;
+    g_nav.pmesh = pmesh;
+    g_nav.cset = cset;
+    g_nav.chf = chf;
+    std::printf("[serve] ready\n");
+    return true;
+}
+
+// Returns the number of waypoints written to out_xy, or -1 on failure.
+static int query_path(float sx, float sz, float gx, float gz, float* out_xy, int maxPts)
+{
+    dtNavMeshQuery* query = g_nav.query;
+    if (!query) return -1;
     const float half[3] = {2.0f, 2.0f, 2.0f};
     const float wantS[3] = {sx, 0.5f, sz};
     const float wantG[3] = {gx, 0.5f, gz};
     dtPolyRef sref = 0, gref = 0;
     float spt[3], gpt[3];
-    if (dtStatusFailed(query->findNearestPoly(wantS, half, &filter, &sref, spt)) || !sref) {
-        std::printf("fail neareststart\n");
-        return 1;
-    }
-    if (dtStatusFailed(query->findNearestPoly(wantG, half, &filter, &gref, gpt)) || !gref) {
-        std::printf("fail nearestend\n");
-        return 1;
-    }
+    dtQueryFilter filter;
+    filter.setIncludeFlags(0xffff);
+    filter.setExcludeFlags(0);
+    if (dtStatusFailed(query->findNearestPoly(wantS, half, &filter, &sref, spt)) || !sref) return -1;
+    if (dtStatusFailed(query->findNearestPoly(wantG, half, &filter, &gref, gpt)) || !gref) return -1;
 
     std::vector<dtPolyRef> path(kMaxPath);
     int pcnt = 0;
-    if (dtStatusFailed(query->findPath(sref, gref, spt, gpt, &filter, path.data(), &pcnt, kMaxPath))) {
-        std::printf("fail findpath\n");
-        return 1;
-    }
+    if (dtStatusFailed(query->findPath(sref, gref, spt, gpt, &filter, path.data(), &pcnt, kMaxPath))) return -1;
 
     std::vector<float> straight(kMaxStraight * 3);
     std::vector<unsigned char> sf(kMaxStraight);
     std::vector<dtPolyRef> sr(kMaxStraight);
     int scnt = 0;
     if (dtStatusFailed(query->findStraightPath(spt, gpt, path.data(), pcnt, straight.data(),
-                                               sf.data(), sr.data(), &scnt, kMaxStraight, 0))) {
-        std::printf("fail straight\n");
+                                               sf.data(), sr.data(), &scnt, kMaxStraight, 0))) return -1;
+    if (scnt > maxPts) scnt = maxPts;
+    for (int i = 0; i < scnt; ++i) {
+        out_xy[i * 2] = straight[i * 3];
+        out_xy[i * 2 + 1] = straight[i * 3 + 2];
+    }
+    return scnt;
+}
+
+int main(int argc, char** argv)
+{
+    std::setvbuf(stdout, 0, _IONBF, 0);
+    std::setvbuf(stdout, 0, _IONBF, 0);
+    rcAllocSetCustom([](size_t n, rcAllocHint) -> void* { return std::malloc(n); },
+                     [](void* p) { std::free(p); });
+
+    // --serve <cellFile> [radius]: build once, then read "sx sz gx gz" lines from stdin and
+    //   answer each with "ok <count>" followed by "<x> <z>" lines, then a blank line.
+    if (argc >= 3 && std::strcmp(argv[1], "--serve") == 0) {
+        const char* cellFile = argv[2];
+        const float radius = argc > 3 ? (float)std::atof(argv[3]) : 0.0f;
+        if (!build_nav(cellFile, radius)) return 1;
+        float pts[kMaxStraight * 2];
+        char line[256];
+        while (std::fgets(line, sizeof(line), stdin)) {
+            float sx, sz, gx, gz;
+            if (std::sscanf(line, "%f %f %f %f", &sx, &sz, &gx, &gz) != 4) continue;
+            if (sx == 0.0f && sz == 0.0f && gx == 0.0f && gz == 0.0f) break;   // shutdown
+            const int n = query_path(sx, sz, gx, gz, pts, kMaxStraight);
+            if (n < 0) { std::printf("fail\n\n"); continue; }
+            std::printf("ok %d\n", n);
+            for (int i = 0; i < n; ++i) std::printf("%.6f %.6f\n", pts[i * 2], pts[i * 2 + 1]);
+            std::printf("\n");
+        }
+        return 0;
+    }
+
+    // Single shot form, kept for scripts and for one off checks.
+    if (argc < 6) {
+        std::printf("fail argc\n");
         return 1;
     }
+    const char* cellFile = argv[1];
+    const float sx = (float)std::atof(argv[2]);
+    const float sz = (float)std::atof(argv[3]);
+    const float gx = (float)std::atof(argv[4]);
+    const float gz = (float)std::atof(argv[5]);
+    const float radius = argc > 6 ? (float)std::atof(argv[6]) : 0.0f;
+    if (!build_nav(cellFile, radius)) return 1;
 
-    std::printf("ok %d %d\n", scnt, pcnt);
-    for (int i = 0; i < scnt; ++i) {
-        std::printf("%.6f %.6f\n", straight[i * 3], straight[i * 3 + 2]);
-    }
-
-    dtFreeNavMeshQuery(query);
-    dtFreeNavMesh(mesh);
-    rcFreePolyMesh(pmesh);
-    rcFreeContourSet(cset);
-    rcFreeCompactHeightfield(chf);
+    float pts[kMaxStraight * 2];
+    const int n = query_path(sx, sz, gx, gz, pts, kMaxStraight);
+    if (n < 0) { std::printf("fail\n"); return 1; }
+    std::printf("ok %d\n", n);
+    for (int i = 0; i < n; ++i) std::printf("%.6f %.6f\n", pts[i * 2], pts[i * 2 + 1]);
     return 0;
 }
