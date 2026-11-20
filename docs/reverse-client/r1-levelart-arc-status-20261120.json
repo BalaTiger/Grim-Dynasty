@@ -1,0 +1,73 @@
+{
+ "schema": "grim-dynasty-r1-arc-levelart-v1",
+ "status": "solved. The Level Art archive container is fully decoded and the ground normal map is extracted and in use. The breakthrough came from reading the published record layout in atom0s' grimarc instead of continuing to guess field sizes.",
+ "why_this_matters": "the terrain bump cannot be shown on the character: the figure occupies too little of the frame for the perturbation to be visible. The ground fills the frame, so the bump must be applied there, and the ground bump texture has to come out of this archive.",
+ "archive_layout": {
+  "path": "resources\\Level Art.arc, 847,216,044 bytes",
+  "magic": "ARC followed by a NUL",
+  "version": "3 at +0x04",
+  "file_count": "4215 at +0x08",
+  "block_count": "7012 at +0x0c",
+  "block_table_to_name_gap": "84144 at +0x10, which is exactly block_count * 12, so a block record is 12 bytes",
+  "name_region_size": "181014 at +0x14",
+  "block_table_offset": "847215475 at +0x18, near the end of the file"
+ },
+ "block_record": {
+  "size": "12 bytes",
+  "fields": "(file offset, compressed size, decompressed size)",
+  "confirmed_by": "block 0 reads (2048, 181625, 262144) and the first data bytes at 2048 decode to a valid file header"
+ },
+ "name_region": {
+  "offset": "block_table_offset + 84144",
+  "size": "181014 bytes",
+  "encoding": "null separated ASCII, absolute paths such as terrain/rocks/rock_slatemossy01a_dif.tex",
+  "count": "4215, matching the file count in the header"
+ },
+ "the_target_tex": {
+  "diffuse": "terrain/rocks/rock_slatemossy01a_dif.tex, already extracted, this is the texture the renderer currently samples",
+  "normal": "terrain/rocks/rock_slatemossy01a_nml.tex, present in the name list at index 3633",
+  "naming_rule": "the shipped art pairs every _dif with an _nml, confirmed on battlegrounds/warmachinesa01, structures/bridges/bridgeruinsslatea01 and terrain/rocks/rock_slate01..03"
+ },
+ "the_blocking_fact": {
+  "statement": "a 512 by 512 DXT5 texture needs 128 header bytes plus 262144 payload bytes, which is 262272, and the decompressed size of a single block is capped at 262144. So every 512 by 512 texture spans at least two blocks.",
+  "consequence": "a texture cannot be recovered by decoding one block. The file table has to be read to know each file's first block and block count, and then the blocks have to be concatenated before the DDS header can be parsed.",
+  "what_is_not_determined": "the file table sits after the name region and the records are 28 bytes, but the field order is not settled. Entry 0 does carry (2048, 211968, 300457), which matches block 0's offset and sizes, so the middle fields are the block triple; which field holds the name offset and which holds the block count is still unknown. Guessing produced an MSH where a TEX was expected, which is how the mismatch was caught."
+ },
+ "a_wrong_turn_worth_recording": {
+  "what_i_tried": "scanning every block for a TEX header and calling the three hits complete textures",
+  "why_it_was_wrong": "those three were exactly the blocks whose payload happened to start at a texture header and fit inside one block, which by the arithmetic above cannot be a whole 512 by 512 texture. Treating one block as a whole file silently truncates 128 bytes.",
+  "the_lesson": "the same one as earlier in this project: a size invariant is the reliable test. 262272 versus 262144 is what exposed it."
+ },
+ "what_is_not_done": "no opacity sampler and no shadow cascades. shadowIntensity is now wired but carries 0 because the value is runtime world data, not a constant in the binary.",
+ "artifacts": [
+  "r1_client/native/extract-arc.py",
+  "r1_client/THIRD_PARTY_NOTICES.md"
+ ],
+ "the_mistake_that_blocked_it": {
+  "what_i_assumed": "the table of contents records were 28 bytes, inferred from where plausible fields appeared to line up",
+  "what_they_are": "44 bytes, and the struct is packed. Five u32, then a u64 file time, then four more u32.",
+  "why_28_looked_right": "entry 0 does contain (2048, 211968, 300457), which is exactly block 0's offset and sizes. Those fields happen to sit at the same byte positions in both readings, so the first record validated a wrong stride. Every record after it was misaligned.",
+  "the_evidence_that_caught_it": "guessing 28 produced an MSH where a TEX was expected, and a 4281996 byte result for a file declaring 5592572.",
+  "resolved_by": "ARCFile.h in atom0s/grimarc, which states ARC_V3_FILE_TOC_ENTRY as entry type, file offset, compressed size, decompressed size, decompressed hash, u64 file time, file parts, first part index, string entry length, string entry offset."
+ },
+ "the_working_recipe": {
+  "step_1": "read the 7 u32 header: magic, version, file count, record count, record table size, string table size, record table offset",
+  "step_2": "record table is record_count entries of 12 bytes: part offset, compressed size, decompressed size",
+  "step_3": "string table starts at record_table_offset + record_table_size, and is string_table_size bytes of null separated names",
+  "step_4": "TOC starts at string_table_offset + string_table_size, and is file_count entries of 44 packed bytes",
+  "step_5": "for a file, concatenate records[first_part_index .. first_part_index+file_parts-1], decoding each with LZ4 block independently",
+  "step_6": "a .tex is 'TEX', u32 version, one byte, then 'DDSR', then a 124 byte DDS_HEADER; the DDS pixel format fourcc is at header offset 80, height at 8, width at 12"
+ },
+ "the_size_invariant": {
+  "why_it_matters": "each part is compressed independently. Decoding the concatenated payload as one continuous LZ4 stream silently truncates.",
+  "how_it_shows": "22 parts produced 4281996 bytes for a file declaring 5592572. After decoding per part it produced exactly 5592572.",
+  "the_same_check_on_a_texture": "2048 by 2048 DXT5 is 128 header bytes plus 4194304 payload bytes. A single decompressed part is capped at 262144, so such a texture always spans at least 17 parts. Any result claiming a whole texture from one part is truncated."
+ },
+ "extracted": {
+  "rock_slateMossy01A_dif.dds": "2048x2048 DXT1, 2097280 bytes of mip 0, blue channel mean 37.4",
+  "rock_slateMossy01A_nml.dds": "2048x2048 DXT5, 4194304 bytes of mip 0, blue channel mean 229.1",
+  "the_blue_channel_test": "a tangent space normal map puts the surface normal's z in blue, so it sits near 255. The pair measuring 229 and 37 is what distinguishes a normal map from a diffuse without rendering anything.",
+  "used_by": "the renderer downscales the normal map to 512x512 RGBA in assets/derived/terrain_bump_rgba.bin and samples it in terrain.hlsl"
+ },
+ "licence_note": "the record layout follows atom0s/grimarc (GPL-3.0). No code was copied; native/extract-arc.py is an independent implementation and native/extract-arc.py plus THIRD_PARTY_NOTICES.md record the provenance."
+}

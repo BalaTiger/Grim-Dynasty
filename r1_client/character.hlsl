@@ -35,10 +35,18 @@ cbuffer CharacterConstants : register(b0)
     float4   skyAmbientColor;
     float4   diffuseColor;
     float4   fogParams;
+    float4   shadowParams;   // x = shadowIntensity, AmbianceManager::GetShadowIntensity 0x180032cc0
 };
 
 Texture2D    baseSampler : register(t0);
 SamplerState baseSamplerState : register(s0);
+
+// RECOVERED: the shipped character material has a normal map, and hero02_nml came out of the
+// same archive as the diffuse. The mesh carries no tangent channel, so the tangent frame is
+// rebuilt from screen space derivatives. That part is a standard technique rather than
+// something recovered from the original, whose vertex format does carry tangents.
+Texture2D    bumpSampler : register(t2);
+SamplerState bumpSamplerState : register(s2);
 
 // 56 bone matrices. A constant buffer element is capped at 64 KB per buffer, but putting
 // 56 matrices in a cbuffer wastes space per draw and complicates changing clips, so they
@@ -104,7 +112,21 @@ float4 PSMain(VSOut input) : SV_TARGET
     // parts, so a fully transparent texel is dropped rather than drawn black.
     clip(albedo.a - 0.04);
 
-    const float3 n = normalize(input.normal);
+    float3 n = normalize(input.normal);
+
+    // Bump. Note the figure occupies too little of the frame for this to be easy to see; the
+    // ground is where the effect is visible, and it uses the same technique.
+    {
+        float3 nTex = bumpSampler.Sample(bumpSamplerState, input.uv).xyz * 2.0 - 1.0;
+        float3 dpdx = ddx(input.worldPos);
+        float3 dpdy = ddy(input.worldPos);
+        float2 duvdx = ddx(input.uv);
+        float2 duvdy = ddy(input.uv);
+        float3 tangent = normalize(dpdx * duvdy.y - dpdy * duvdx.y);
+        float3 bitangent = normalize(dpdy * duvdx.x - dpdx * duvdy.x);
+        n = normalize(n + (tangent * nTex.x + bitangent * nTex.y) * 0.6);
+    }
+
     const float3 l = normalize(lightPosition.xyz);
 
     // Same two term lighting as the terrain: hemispheric ambient plus one directional
@@ -113,7 +135,10 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float3 ambient = lerp(groundAmbientColor.rgb, skyAmbientColor.rgb, up);
     const float ndl = dot(n, l);
     const float wrapped = saturate((ndl + 0.35) / 1.35);
-    const float3 direct = lightColor.rgb * (lightColor.a * wrapped);
+    // shadowIntensity attenuates the direct term, the way a shadow removes direct light and
+    // leaves ambient behind. Recovered from AmbianceManager::GetShadowIntensity 0x180032cc0.
+    const float shadow = saturate(1.0 - shadowParams.x);
+    const float3 direct = lightColor.rgb * (lightColor.a * wrapped * shadow);
 
     float3 colour = albedo.rgb * (ambient + direct);
 

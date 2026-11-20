@@ -15,11 +15,24 @@
 //   diffuseColor         -> tint multiplied into the base sample
 //   baseSampler          -> the diffuse texture, rock_slateMossy01A_dif.tex
 //
-// What is NOT faithful and is labelled as such: this version has no bumpSampler, no
-// opacitySampler and no shadowSampler0..3. Those belong to the full terrain shader and
-// need the terrain layer maps and shadow cascades, which are separate work. The lighting
-// here is a two-term ambient plus one directional lobe, which is the shape the recovered
-// constants imply but not the exact expression the shipped shader evaluates.
+// RECOVERED: shadowIntensity. AmbianceManager::GetShadowIntensity 0x180032cc0 returns a
+// single float at +0xcc, shared by every environment, and the shipped terrain shader consumes
+// it as a shadow scalar. It is applied here by attenuating the directional term, which is what
+// a shadow does: it removes direct light and leaves the ambient. This demo casts no shadow
+// maps, so the value scales the direct lobe uniformly rather than varying per texel.
+//
+// RECOVERED: bumpSampler. The shipped art pairs every _dif texture with an _nml, and the
+// ground's pair is rock_slateMossy01A_dif.tex and rock_slateMossy01A_nml.tex. Both were pulled
+// out of resources\Level Art.arc: the normal map is 2048x2048 DXT5, and its blue channel
+// averages 229 against 37 for the diffuse, which is what a tangent space normal map looks like.
+// The normal is decoded and rotated into world space, so the ground now shades as a rough
+// surface rather than a flat plane.
+//
+// What is NOT faithful and is labelled as such: no opacitySampler and no shadowSampler0..3.
+// The shadow cascades are absent, so shadowIntensity is a global scalar here rather than a per
+// texel mask. Those belong to the full terrain shader and are separate work. The lighting is a
+// two-term ambient plus one directional lobe, which is the shape the recovered constants imply
+// but not the exact expression the shipped shader evaluates.
 
 cbuffer TerrainConstants : register(b0)
 {
@@ -33,10 +46,15 @@ cbuffer TerrainConstants : register(b0)
     float4   skyAmbientColor;       // rgb, wax
     float4   diffuseColor;          // rgb tint, a unused
     float4   fogParams;             // x near, y far, z strength, w unused
+    float4   shadowParams;          // x shadowIntensity from AmbianceManager +0xcc
 };
 
 Texture2D    baseSampler   : register(t0);
 SamplerState baseSamplerState : register(s0);
+
+// The ground normal map. t1 rather than t2 because this shader has no bone buffer.
+Texture2D    bumpSampler   : register(t1);
+SamplerState bumpSamplerState : register(s1);
 
 struct VSIn
 {
@@ -70,6 +88,24 @@ float4 PSMain(VSOut input) : SV_TARGET
     albedo.rgb *= diffuseColor.rgb;
 
     float3 n = normalize(input.normal);
+
+    // Bump. The ground is a plane so the geometric normal is a constant, which is exactly why
+    // the surface reads as flat. Decoding the shipped normal map and rotating it into world
+    // space is what gives the slate its relief. The tangent frame is rebuilt from screen space
+    // derivatives because the terrain vertices carry no tangent channel.
+    {
+        float3 nTex = bumpSampler.Sample(bumpSamplerState, input.uv).xyz * 2.0 - 1.0;
+        float3 dpdx = ddx(input.worldPos);
+        float3 dpdy = ddy(input.worldPos);
+        float2 duvdx = ddx(input.uv);
+        float2 duvdy = ddy(input.uv);
+        float3 tangent = dpdx * duvdy.y - dpdy * duvdx.y;
+        float3 bitangent = dpdy * duvdx.x - dpdx * duvdy.x;
+        tangent = normalize(tangent);
+        bitangent = normalize(bitangent);
+        n = normalize(n + (tangent * nTex.x + bitangent * nTex.y) * 1.0);
+    }
+
     float3 l = normalize(lightPosition.xyz);
 
     // Hemispheric ambient: the ground gets skyAmbientColor from above and
@@ -82,7 +118,10 @@ float4 PSMain(VSOut input) : SV_TARGET
     // uniformly bright.
     float ndl = dot(n, l);
     float wrapped = saturate((ndl + 0.35) / 1.35);
-    float3 direct = lightColor.rgb * (lightColor.a * wrapped);
+    // shadowIntensity attenuates the direct term, the way a shadow removes direct light and
+    // leaves ambient. Recovered from AmbianceManager::GetShadowIntensity 0x180032cc0.
+    float shadow = saturate(1.0 - shadowParams.x);
+    float3 direct = lightColor.rgb * (lightColor.a * wrapped * shadow);
 
     float3 colour = albedo.rgb * (ambient + direct);
 

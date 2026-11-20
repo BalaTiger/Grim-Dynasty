@@ -87,6 +87,14 @@ static ID3D11Buffer*           g_cb = NULL;
 static ID3D11Texture2D*        g_tex = NULL;
 static ID3D11ShaderResourceView* g_texView = NULL;
 static ID3D11SamplerState*     g_sampler = NULL;
+// Ground normal map, recovered from resources\Level Art.arc alongside the diffuse.
+static ID3D11Texture2D*        g_bumpTex = NULL;
+static ID3D11ShaderResourceView* g_bumpView = NULL;
+// Character normal map, hero02_nml from the same archive as the diffuse.
+static ID3D11Texture2D*         g_charBumpTex = NULL;
+static ID3D11ShaderResourceView* g_charBumpView = NULL;
+static ID3D11SamplerState*      g_charBumpSampler = NULL;
+static ID3D11SamplerState*     g_bumpSampler = NULL;
 static UINT                    g_indexCount = 0;
 
 static int g_width = 1280, g_height = 720, g_running = 1;
@@ -242,6 +250,7 @@ typedef struct {
     float skyAmbientColor[4];
     float diffuseColor[4];
     float fogParams[4];
+    float shadowParams[4];   // x = shadowIntensity, AmbianceManager::GetShadowIntensity
 } CharacterConstants;
 
 typedef HRESULT (WINAPI *PFN_D3DCompile)(const void*, SIZE_T, const char*, const D3D_SHADER_MACRO*,
@@ -554,6 +563,7 @@ typedef struct {
     float skyAmbientColor[4];
     float diffuseColor[4];
     float fogParams[4];
+    float shadowParams[4];   // x = shadowIntensity, AmbianceManager::GetShadowIntensity
 } TerrainConstants;
 
 // ---------------------------------------------------------------- character
@@ -651,6 +661,12 @@ static int loadCharacter(void)
     }
 
     if (!loadTextureInto("assets/derived/char_rgba.bin", &g_charTex, &g_charTexView, &g_charSampler)) return 0;
+
+    // Character normal map, hero02_nml. Missing is not fatal: the figure just shades unperturbed.
+    if (!loadTextureInto("assets/derived/char_bump_rgba.bin", &g_charBumpTex,
+                         &g_charBumpView, &g_charBumpSampler)) {
+        printf("character bump texture missing\n");
+    }
     printf("character: %u verts, %u indices, %u bones, %u frames\n", count, icount, boneCount, g_animFrameCount);
     (void)animDataStart;
     return 1;
@@ -983,6 +999,12 @@ int main(void)
     if (FAILED(g_device->lpVtbl->CreateBuffer(g_device, &cbd, NULL, &g_cb))) { printf("cb failed\n"); return 1; }
 
     if (!loadTexture("assets/derived/terrain_rgba.bin")) return 1;
+
+    // Ground normal map. Non fatal: if it is missing the ground still draws, just flat, so a
+    // fresh checkout without the derived asset still runs.
+    if (!loadTextureInto("assets/derived/terrain_bump_rgba.bin", &g_bumpTex, &g_bumpView, &g_bumpSampler)) {
+        printf("bump texture missing, ground will shade flat\n");
+    }
     // 30 half cells is 480 units of ground, which keeps the plate edge outside the view at
     // the shipped 40 unit camera distance. The edge of the old 12 cell plate would have been
     // visible at 40 units even with a larger far plane.
@@ -1109,6 +1131,13 @@ int main(void)
         c.skyAmbientColor[0] = 0.26f; c.skyAmbientColor[1] = 0.30f; c.skyAmbientColor[2] = 0.36f;
         c.diffuseColor[0] = 1.0f; c.diffuseColor[1] = 1.0f; c.diffuseColor[2] = 1.0f;
         c.fogParams[0] = 20.0f; c.fogParams[1] = CAMERA_FAR; c.fogParams[2] = 0.85f;
+        // RECOVERED mechanism, unset value.
+        //
+        // AmbianceManager::GetShadowIntensity 0x180032cc0 returns the single float at +0xcc and
+        // the shipped shader uses it to attenuate direct light. The value itself is runtime
+        // world data and was not read, so 0 is written here, which leaves albedo unshadowed.
+        // Zero is the neutral value: the shader computes saturate(1 - x).
+        c.shadowParams[0] = 0.0f;
 
         D3D11_MAPPED_SUBRESOURCE map;
         if (SUCCEEDED(g_context->lpVtbl->Map(g_context, (ID3D11Resource*)g_cb, 0,
@@ -1139,6 +1168,10 @@ int main(void)
         g_context->lpVtbl->PSSetConstantBuffers(g_context, 0, 1, &g_cb);
         g_context->lpVtbl->PSSetShaderResources(g_context, 0, 1, &g_texView);
         g_context->lpVtbl->PSSetSamplers(g_context, 0, 1, &g_sampler);
+        if (g_bumpView) {
+            g_context->lpVtbl->PSSetShaderResources(g_context, 1, 1, &g_bumpView);
+            g_context->lpVtbl->PSSetSamplers(g_context, 1, 1, &g_bumpSampler);
+        }
 
         static int skipTerrain = -1;
         if (skipTerrain < 0) skipTerrain = getenv("R1_CHAR_ONLY") ? 1 : 0;
@@ -1212,6 +1245,7 @@ int main(void)
             cc.diffuseColor[0] = 1.0f; cc.diffuseColor[1] = 1.0f;
             cc.diffuseColor[2] = 1.0f; cc.diffuseColor[3] = 1.0f;
             memcpy(cc.fogParams, c.fogParams, sizeof(cc.fogParams));
+            memcpy(cc.shadowParams, c.shadowParams, sizeof(cc.shadowParams));
 
             D3D11_MAPPED_SUBRESOURCE cm;
             if (SUCCEEDED(g_context->lpVtbl->Map(g_context, (ID3D11Resource*)g_charCB, 0,
@@ -1238,6 +1272,10 @@ int main(void)
                 g_context->lpVtbl->PSSetConstantBuffers(g_context, 0, 1, &g_cb);
                 g_context->lpVtbl->PSSetShaderResources(g_context, 0, 1, &g_charTexView);
                 g_context->lpVtbl->PSSetSamplers(g_context, 0, 1, &g_charSampler);
+            if (g_charBumpView) {
+                g_context->lpVtbl->PSSetShaderResources(g_context, 2, 1, &g_charBumpView);
+                g_context->lpVtbl->PSSetSamplers(g_context, 2, 1, &g_charBumpSampler);
+            }
                 g_context->lpVtbl->DrawIndexed(g_context, g_charIndexCount, 0, 0);
                 goto afterCharDraw;
             }
@@ -1423,6 +1461,10 @@ int main(void)
 
     if (rs) rs->lpVtbl->Release(rs);
     if (g_sampler) g_sampler->lpVtbl->Release(g_sampler);
+    if (g_bumpSampler) g_bumpSampler->lpVtbl->Release(g_bumpSampler);
+    if (g_charBumpSampler) g_charBumpSampler->lpVtbl->Release(g_charBumpSampler);
+    if (g_charBumpView) g_charBumpView->lpVtbl->Release(g_charBumpView);
+    if (g_bumpView) g_bumpView->lpVtbl->Release(g_bumpView);
     if (g_texView) g_texView->lpVtbl->Release(g_texView);
     if (g_tex) g_tex->lpVtbl->Release(g_tex);
     if (g_cb) g_cb->lpVtbl->Release(g_cb);
