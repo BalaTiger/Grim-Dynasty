@@ -1,0 +1,62 @@
+{
+ "schema": "grim-dynasty-r1-multilevel-nav-v1",
+ "status": "the original's layered navigation is recovered at the level of which Recast stages it uses and how a point is resolved onto a floor. How the layers are assembled into the queryable structure is still open.",
+ "recovered": {
+  "the_layers_stage": "Engine.dll contains the allocation failure strings from RecastLayers.cpp, which only appear if that translation unit is compiled in and called: rcBuildHeightfieldLayers: Out of memory 'sweeps', rcBuildHeightfieldLayers: Out of memory 'heights', and rcBuildCompactHeightfield: Heightfield has too many layers %d (max: %d).",
+  "the_layer_limit": "RecastLayers.cpp defines RC_MAX_LAYERS as 63 because layer ids are stored in a byte with 255 reserved, and RC_MAX_NEIS as 16.",
+  "the_layer_region": "rcLayerRegion carries layers[63], neis[16], and ymin and ymax. The height band of each region is what decides which layer it belongs to, so stacking two surfaces produces two layers rather than one flattened set.",
+  "the_layer_output": "rcBuildHeightfieldLayers(ctx, chf, borderSize, walkableHeight, lset) fills rcHeightfieldLayerSet. Each rcHeightfieldLayer is a flat grid: heights as one byte per cell with 0xff for empty, plus areas and cons of the same size. So a layer is a heightfield rather than a mesh, which is what lets two stacked surfaces be meshes of their own.",
+  "the_query_side_is_not_detour": "GAME::NavManager::CreateNavMesh 0x180106c50 does not build anything: it allocates a 0x48 byte NavMesh and memcpy's three vectors out of NavMeshBuilder into it, with the first being 12 byte records, the second 4 byte, and the third a byte block. NavManager::FindPath 0x180150860 and FindStraightMovePointOnSlopes 0x180150840 are thin forwards to internal functions. So the shipped navigation is a custom structure, not dtNavMesh."
+ },
+ "how_a_point_is_placed_on_a_surface": {
+  "function": "GAME::World::PutOnFloor 0x180222090",
+  "what_it_does": "takes the point, builds a probe at (x, y + 2.5, z), and queries the level for the surface below it. Two paths exist: when level+0x30 is null it calls through a vtable at level+0x38 with flags 7 and a distance of infinity; otherwise it goes through the terrain object at level+0x30 with flag 100.",
+  "why_the_2_5_matters": "the probe starts 2.5 units above the point, which is essentially the figure's height of 2.556. So the surface is resolved from head height downward, and which surface is found depends on where the figure already is. That is how the game distinguishes standing on a deck from standing under it: not by a layer id carried around, but by resolving downwards from the figure's own height.",
+  "the_infinity": "0x7f800000 is infinity, so the probe is unbounded rather than limited to a short ray."
+ },
+ "the_slope_path": {
+  "function": "NavManager::FindStraightMovePointOnSlopes 0x180150840, forwarding to FUN_18010c1f0",
+  "what_the_inner_function_does": "repeatedly calls World::PutOnFloor on candidate points, uses World::GetAllIntersections with a ray to test occlusion, and translates points along a direction. Constants seen: 0.5 at local_184, 5.0 at local_14c, and a count of 16 passed to a helper.",
+  "what_this_suggests": "slope traversal is done by sampling points, snapping each to a floor, and testing the segment between them, which is consistent with a step or ramp being walkable as long as each sample lands on a surface."
+ },
+ "the_config": {
+  "function": "NavManager::SetDefaultConfig 0x1801504f0",
+  "values": "+0x18 = 32, +0x1c = 0.25, +0x20 = 0.2, +0x24 = 2.0, +0x28 = 0.8, +0x2c = 0.5, +0x30 = 16.0, +0x34 = 1.5, +0x38 = 20.0, +0x3c = 50.0, +0x40 = 6, +0x44 = 6.0, +0x48 = 1.0",
+  "not_yet_assigned": "the field meanings were not established. The integer 6 at +0x40 is a candidate for a layer or iteration cap but that is a guess."
+ },
+ "what_this_means_for_the_reimplementation": {
+  "the_layers_are_the_right_mechanism": "rcBuildHeightfieldLayers is the stage that exists specifically for this and the engine calls it. Building contours straight from the compact heightfield, which is what the current code does, merges stacked surfaces: measured on the two level test level, 13440 cells carried two spans and the result was still 2 contours and 444 polygons, with paths running straight from one plateau to the other at ground level.",
+  "the_plan": "call rcBuildHeightfieldLayers, then build a poly mesh per layer, and resolve the figure onto a layer by its own y, matching the PutOnFloor behaviour of probing from head height downward.",
+  "one_tile_per_layer_is_not_established": "this was my earlier proposal and it is not supported by the evidence. The shipped NavMesh is a custom 0x48 byte object, so how layers are attached to it was not determined."
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-multilevel-nav-20261124.json"
+ ],
+ "implementation_progress": {
+  "stage_1_geometry": "done. Two plateaus at y=9, a 22 unit gap with ground at y=0, a deck across the gap, and two ramps up to the plateaus at 36.9 degrees, which is inside Recast's 45 degree walkable limit. 5768 triangles.",
+  "stage_2_compact_heightfield": "done. 15184 empty, 21552 single span, 352 cells carrying two spans. The 352 are the deck over the gap, which is the only place two walkable surfaces overlap.",
+  "stage_3_layers": "working. rcBuildHeightfieldLayers reports layers=2.",
+  "stage_4_per_layer_mesh": "not implemented. Contours are still built from the compact heightfield rather than from each layer, so the two layers are identified but not yet turned into separate polygon meshes."
+ },
+ "the_overlap_mistake": {
+  "what_i_did": "laid ground across the whole 120 by 120 plate and put the plateaus on top of it",
+  "what_happened": "every cell under a plateau then carried two walkable spans, 13440 of them, and rcBuildHeightfieldLayers failed with layer overflow: it treats each overlapping walkable platform as needing its own layer, and two huge interlocking ones are far more than it accepts",
+  "the_fix": "the ground is now generated only across the gap and out to the ramp feet, so the plateau tops and the gap floor never share a cell. That dropped the double span count from 13440 to 352 and the layer build succeeded",
+  "why_it_matters": "this is a level authoring rule, not a parameter: stacked walkable surfaces have to coincide only where they really are stacked, otherwise the layer stage has to separate geometry that has no business being separated"
+ },
+ "walkable_height_in_layers": {
+  "the_code": "rcBuildHeightfieldLayers computes const unsigned short mergeHeight = (unsigned short)walkableHeight * 4, and merges regions whose height bands overlap within that",
+  "what_i_tried": "walkableHeight 3, 6, 12, 20 and 40 all overflowed, before the overlap fix. That rules out the merge threshold as the cause and points at the geometry, which is what it turned out to be"
+ },
+ "current_state": {
+  "geometry": "working. Level is 68 by 40 units: gap x[-11,11] with ground at y=0, deck at y=9 over it, ramps from the gap edge at ground level up to y=9 at x=+/-23, plateaus from x=+/-23 out to x=+/-34. 3872 triangles.",
+  "layers": "rcBuildHeightfieldLayers reports 2 layers and the compact heightfield carries 3520 cells with two spans, which is the overlap of deck and gap floor.",
+  "the_blocker": "contours are still built from the compact heightfield as a whole rather than from each layer, so nconts is 9 regardless of the simplification settings (tested maxError 0.1/0.4/1.3/2.0/1.0 against maxEdgeLen 2/4/12/20/30, always 9 contours). The polygon set that comes out covers only part of the level, which is what the plan view shows.",
+  "the_next_step": "rebuild a compact heightfield from each rcHeightfieldLayer (its heights, areas and cons grids), then build contours and a polygon mesh per layer, matching the engine order heightfield, compact, erode, layers, contours, poly mesh, tile."
+ },
+ "fixed_this_round": {
+  "ramp_direction": "the ramp ran from y=0 at x=23 up to y=9 at x=11, which put its foot against the plateau's side wall and its head at the gap edge. Direction corrected: foot at the gap edge at ground level, head at x=23 at plateau height.",
+  "level_proportions": "the level was 120 by 28 units, which read as a corridor. Now 68 by 40.",
+  "ground_and_plateau_overlap": "ground reached x=+/-23 while plateaus began at x=+/-11, and the ramps overlapped the plateaus; both produced thousands of double span cells and made the layer stage fail with overflow. Ground is now confined to the gap and plateaus start where the ramps top out."
+ }
+}

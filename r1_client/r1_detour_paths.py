@@ -41,14 +41,33 @@ class DetourPaths:
     that mode, queries take 0.16 to 2.2 ms.
     """
 
-    def __init__(self, walkable_cells, exe_path=None, work_dir=None):
+    def __init__(self, walkable_cells=None, exe_path=None, work_dir=None, triangles=None):
+        """triangles, when given, is (verts, tris) as flat lists and is used instead of cells.
+
+        A cell list can only describe one flat surface at a time, which cannot express the
+        layered level this client now builds. Passing the level's triangles lets Recast see the
+        real geometry. walkable_cells remains supported for the flat test grid, and is still
+        what the collision machinery works on: carve_cells and validate_path are cell based and
+        do not change.
+        """
         self.exe = exe_path or os.path.join(
             os.path.dirname(os.path.abspath(__file__)), 'recast_cli.exe')
         work_dir = work_dir or os.environ.get('TEMP', '.')
         self.cell_file = os.path.join(work_dir, 'r1_detour_cells.txt')
-        self.cells = sorted((c.x, c.z) for c in walkable_cells)
-        with open(self.cell_file, 'w') as f:
-            f.write("\n".join("%d %d" % c for c in self.cells) + "\n")
+        if triangles is not None:
+            verts, tris = triangles
+            with open(self.cell_file, 'w') as f:
+                f.write('TRIS\n')
+                f.write('%d %d\n' % (len(verts) // 3, len(tris) // 3))
+                for i in range(0, len(verts), 3):
+                    f.write('%.4f %.4f %.4f\n' % (verts[i], verts[i + 1], verts[i + 2]))
+                for i in range(0, len(tris), 3):
+                    f.write('%d %d %d\n' % (tris[i], tris[i + 1], tris[i + 2]))
+            self.cells = []
+        else:
+            self.cells = sorted((c.x, c.z) for c in (walkable_cells or []))
+            with open(self.cell_file, 'w') as f:
+                f.write("\n".join("%d %d" % c for c in self.cells) + "\n")
         self.available = os.path.exists(self.exe)
         self.last_error = ''
         self.calls = 0
@@ -98,13 +117,20 @@ class DetourPaths:
         if not self.available or self._proc is None:
             self.last_error = 'recast_cli.exe missing or not running'
             return None
-        sx = start_world[0] / CELL
-        sz = start_world[2] / CELL
-        gx = goal_world[0] / CELL
-        gz = goal_world[2] / CELL
+        # Six values, in world units, no scaling. The CLI builds its mesh from the level's
+        # triangles now, so its coordinates are world coordinates; the old form divided by CELL
+        # and sent four numbers, which put every request at the wrong place and dropped the
+        # start and goal heights, so a query from the ground could resolve onto the deck.
+        sx = start_world[0]
+        sy = start_world[1] if len(start_world) > 1 else 0.5
+        sz = start_world[2]
+        gx = goal_world[0]
+        gy = goal_world[1] if len(goal_world) > 1 else 0.5
+        gz = goal_world[2]
         self.calls += 1
         try:
-            self._proc.stdin.write('%.6f %.6f %.6f %.6f\n' % (sx, sz, gx, gz))
+            self._proc.stdin.write('%.6f %.6f %.6f %.6f %.6f %.6f\n'
+                                   % (sx, sy, sz, gx, gy, gz))
             self._proc.stdin.flush()
             head = self._proc.stdout.readline()
             if not head:
@@ -124,7 +150,9 @@ class DetourPaths:
                 if not line:
                     break
                 x, z = line.split()
-                pts.append((float(x) * CELL, 0.0, float(z) * CELL))
+                # Height comes from the surface lookup in the caller, not from here: the CLI
+                # reports x and z only, and inventing y = 0 put the figure under the deck.
+                pts.append((float(x), None, float(z)))
             self._proc.stdout.readline()   # trailing blank line
             return pts or None
         except (OSError, ValueError) as exc:

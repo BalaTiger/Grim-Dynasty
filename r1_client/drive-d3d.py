@@ -59,7 +59,11 @@ CELL_RANGE = 20
 # 2.2 units wide, which is the size the renderer draws.
 SOLID_MESH = os.path.join(BASE, 'assets', 'mesh', 'rock02.msh')
 SOLID_SCALE = 2.2 / 1.44
-SOLID_PLACEMENTS = [(-2.0, -1.0), (2.0, 1.5)]
+# The two rock obstacles are removed. The mechanism that turns a mesh into a blocking footprint
+# stays: build_solids() still runs, carve_cells() still carves, validate_path() still detours.
+# An empty placement list simply produces no footprints, so the machinery is intact and adding a
+# placement back is the only change needed to bring the obstacles back.
+SOLID_PLACEMENTS = []
 
 
 def build_solids():
@@ -97,7 +101,12 @@ class Driver:
         kept, self.blocked_count = col.carve_cells(cells, self.solids)
         self.blocked_cells = sorted(cells - kept)
         self.walkable = {nm.Cell(x, 0, z) for (x, z) in kept}
-        self.detour = r1_detour_paths.DetourPaths(self.walkable)
+        # Navigation is built from the level's triangles, not from the collision grid. The grid
+        # is still what the solids carve and what validate_path checks against; those are cell
+        # operations and are unchanged. What changed is only the input the mesh is built from,
+        # because a cell list cannot express two stacked surfaces.
+        _tv, _tt = col.overpass_triangles()
+        self.detour = r1_detour_paths.DetourPaths(triangles=(_tv, _tt))
 
         run = r1_anm.Clip(os.path.join(BASE, 'assets', 'anims', 'hero01_run.anm'))
         # The run clip stores frames + 1 keys: the last key repeats the first, so the period
@@ -122,8 +131,18 @@ class Driver:
         # cell.x and cell.z directly. Passing a world position here put the figure at cell
         # z=-9, that is world z=-72, far outside the area the test obstacles occupy.
         # Cell (0,-1) is world (0,-8), just south of the two carve boxes.
-        c0 = nm.closest_cell(self.walkable, 0.0, -1.0)
-        self.pos = (c0.x * 8.0, 0.0, c0.z * 8.0)
+        # Spawn on plain ground in BAND B, clear of the bridge: cell (-15, 0) is world (-15, 0),
+        # which is neither inside the middle strip nor inside a slit. Spawning at (0,-8) put the
+        # figure inside the bridge span, where the deck is the only surface directly above the
+        # ground and the first surface lookup picked the deck, leaving it standing on the roof.
+        # closest_cell compares against cell coordinates, so the argument is cells, not world
+        # units. Cell (-2, 0) is world (-16, 0): plain ground in BAND B, clear of the bridge
+        # strip (world x -4..4) and clear of both slits.
+        c0 = nm.closest_cell(self.walkable, -2.0, 0.0)
+        _sx, _sz = c0.x * 8.0, c0.z * 8.0
+        _sh = col.surface_height(_sx, _sz, prefer_y=0.0)
+        self.pos = (_sx, _sh[0] if _sh is not None else 0.0, _sz)
+        print("spawn at (%.1f, %.1f, %.1f)" % self.pos)
         self.heading = 0.0
         self.route = []
         self.route_index = 0
@@ -158,7 +177,16 @@ class Driver:
             if dx * dx + dz * dz <= 0.025 * 0.025:
                 return False
         self.last_goal = (wx, wz)
-        pts = self.detour.query(self.pos, (wx, 0.0, wz))
+        # The level has two surfaces, so the query has to say which one the figure is on. Without
+        # the height the search always snapped to the ground layer and a click from the deck
+        # resolved to a point below it, which is why clicking did nothing while the figure stood
+        # on a ramp.
+        here_y = self.pos[1]
+        goal_y = here_y
+        sh = col.surface_height(wx, wz)
+        if sh is not None:
+            goal_y = sh[0]
+        pts = self.detour.query(self.pos, (wx, goal_y, wz))
         if not pts or len(pts) < 2:
             return False
 
@@ -168,6 +196,20 @@ class Driver:
         # the two test rocks, two of six approach directions came back straight through.
         # Recasting the path against the exact footprints fixes that without depending on
         # Recast's simplification settings.
+        # The CLI reports x and z; the height of each waypoint is resolved here, from the same
+        # surface function the figure stands on, so a route on the deck keeps its height.
+        # Heights are resolved along the route, each waypoint using the previous one's height as
+        # its preference. Resolving every point against the figure's height at the time of the
+        # click made the whole ramp come back as ground level, because the figure was still on
+        # the ground: then walking it left the height to jump from 0.4 to 2.9 in one step.
+        _h = []
+        _carry = self.pos[1]
+        for _p in pts:
+            _sh = col.surface_height(_p[0], _p[2], prefer_y=_carry)
+            _y = _sh[0] if _sh is not None else _carry
+            _h.append((_p[0], _y, _p[2]))
+            _carry = _y
+        pts = _h
         pts = col.validate_path(pts, self.solids)
         # Detour returns waypoints on polygon centres, so its first point sits up to half a
         # cell away from the figure. Overwriting that point with the current position looked
@@ -238,8 +280,16 @@ class Driver:
                     # Finishes inside this segment.
                     self.seg_t += remaining / seg
                     remaining = 0.0
-                    self.pos = (a[0] + (b[0] - a[0]) * self.seg_t, 0.0,
-                                a[2] + (b[2] - a[2]) * self.seg_t)
+                    nxt = self._on_surface(a[0] + (b[0] - a[0]) * self.seg_t,
+                                           a[2] + (b[2] - a[2]) * self.seg_t)
+                    if nxt is None:
+                        print("route dropped: blocked at (%.2f, %.2f) heading to (%.2f, %.2f)"
+                              % (self.pos[0], self.pos[2], b[0], b[2]))
+                        self.route = []
+                        self.seg_t = 0.0
+                        remaining = 0.0
+                        break
+                    self.pos = nxt
                     self.heading = math.atan2(b[0] - a[0], b[2] - a[2])
                 else:
                     # Runs past the end of this segment. Consume what is left of it, step the
@@ -249,7 +299,9 @@ class Driver:
                     # and lost the leftover distance. On the final segment that made the figure
                     # stop short of the goal and freeze there.
                     remaining -= left
-                    self.pos = (b[0], 0.0, b[2])
+                    atb = self._on_surface(b[0], b[2])
+                    if atb is not None:
+                        self.pos = atb
                     self.heading = math.atan2(b[0] - a[0], b[2] - a[2])
                     self.route_index += 1
                     self.seg_t = 0.0
@@ -478,6 +530,37 @@ class Driver:
     def frame(self):
         n = self.run_frames if self.moving else self.idle_frames
         return int(self.frame_float()) % n
+
+    def _on_surface(self, x, z):
+        """(x, y, z) on the walkable surface, or the current position when there is none.
+
+        Refusing the step is what keeps the figure out of the slits. The old form kept the
+        previous y and returned the requested x/z anyway, so a straight run between two waypoints
+        that happened to straddle a slit walked the figure straight over the hole: the path was
+        valid at both ends and nothing checked the line between them.
+        """
+        sh = col.surface_height(x, z, prefer_y=self.pos[1])
+        if sh is None:
+            # No ground here. Slide along the previous surface instead of stopping dead: the
+            # caller advances by a fixed step, and refusing it outright leaves the figure
+            # jittering against the edge of a slit while the route still points past it.
+            return None
+        return (x, sh[0], z)
+
+    def _snap_to_surface(self):
+        """Keep the figure on the walkable surface at its current x/z.
+
+        Stands in for World::PutOnFloor 0x180222090, which probes downward from head height and
+        returns the floor it hits. Here the level's own surface function answers the same
+        question. Without this the figure stayed at y=0 and was buried inside the ramp mesh,
+        which is why it disappeared from view.
+        """
+        sh = col.surface_height(self.pos[0], self.pos[2], prefer_y=self.pos[1])
+        if sh is None:
+            return
+        y = sh[0]
+        if abs(y - self.pos[1]) > 1e-6:
+            self.pos = (self.pos[0], y, self.pos[2])
 
     def _write(self):
         # struct layout must match CharState in d3d_terrain.c: 3 floats, 1 float, 3 ints

@@ -1,0 +1,39 @@
+{
+ "schema": "grim-dynasty-r1-overpass-v1",
+ "status": "the transparency mechanism used when the player passes under geometry is recovered at the level of call structure and parameters. The multi level navigation is not yet implemented.",
+ "the_transparency_mechanism": {
+  "entry_point": "GameCamera::UpdateTransparencyFrustum 0x1802be480, called with a Viewport",
+  "what_it_does": "it takes the camera's world coordinates, builds a frustum from them more than once with slightly different inputs, and calls GridRegion::UpdateTransparency for each",
+  "the_two_calls": "the first uses FUN_1802bf610 to derive two points, the second uses FUN_1802bf810, and both then set up the same 4x4 frustum fields around constants 1.0 and -1.0 and call GridRegion::UpdateTransparency",
+  "why_two_frusta": "the constants visible at both sites are +1.0 and -1.0, which is the signature of a pair of planes rather than a full six plane frustum. That is consistent with a slab between two heights, which is what matters for an overpass: the geometry that gets faded is the geometry in the band between the camera and the player."
+ },
+ "the_mesh_side": {
+  "GridRegion::UpdateTransparency 0x1801174d0": "one call to GetMeshesInFrustum(this, meshes at this+0x130, frustum, 1). It only collects the meshes inside the volume; it does not set any alpha itself.",
+  "Actor::SetTransparency 0x18002b130": "takes a frustum, gets the actor's GraphicsMeshInstance through vtable +0x370, and calls GraphicsMeshInstance::SetTransparency with Entity::GetCoords, then propagates to attached objects if the actor itself became transparent",
+  "GraphicsMeshInstance::SetTransparency 0x1800c0740": "signature (Frustum const&, Region*, Color const&, bool). The body is dominated by resource load and per material bit flags rather than an alpha computation, so the colour arrives from the caller.",
+  "note_on_the_colour": "in Actor::SetTransparency the Color passed in is a stack local that is not visibly initialised before the call. That means either the callee only reads some fields, or the value is filled by a path the decompiler folded. This was not resolved."
+ },
+ "the_dissolve_pair": {
+  "GraphicsMeshInstance::BeginDissolve 0x1800c00f0": {
+   "signature": "(int r, int g, int b, float seconds, string const& shader, bool useShader)",
+   "fields": "writes 1 to +0x2d0 as the dissolving flag, 0 to +0x2d8 as the progress, r/255 and g/255 to +0x2dc, b/255 and 1.0 to +0x2e4, and (int)(seconds * 1000) to +0x2d4 as a millisecond duration",
+   "meaning": "this is a shader driven dissolve, not a plain alpha fade. It loads the named shader and installs it as an override, which is why the call takes a shader name and a use flag."
+  },
+  "GraphicsMeshInstance::BeginUnDissolve 0x1800bffb0": "the counterpart that restores the mesh",
+  "GraphicsMeshInstance::GetDissolveParam 0x1800bff80": "returns the float at +0x2d8, the 0 to 1 progress",
+  "GetIsDissolved 0x1800bff90 and DeleteGetIsDissolving 0x18000d850": "the state queries"
+ },
+ "what_this_means_for_the_reimplementation": {
+  "the_volume": "the fade is decided by a camera centred slab, not by asking which surface is above which. So an overpass does not need to know its own topology to fade: anything between the eye and the figure within the band is a candidate.",
+  "two_ways_to_draw_it": "either replicate the dissolve shader, which needs the dissolve texture the original samples, or fade alpha directly, which is closer to SetTransparency and does not need that texture.",
+  "what_is_missing": "the frustum construction helpers FUN_1802bf610 and FUN_1802bf810 were not decompiled, so the exact slab bounds, and therefore how far above and below the player the band extends, are not known."
+ },
+ "the_navigation_side": {
+  "why_recast_can_do_it": "the heightfield keeps multiple spans per column and rcBuildCompactHeightfield takes a walkable height, so two surfaces stacked with a gap are representable. The current build passes walkableHeight 2 and walkableClimb 1 in voxels, with cs and ch both 0.5, and bmax height 8.0, which leaves only a small vertical budget.",
+  "what_would_have_to_change": "the height range, the cell count, and a way to tell the builder that the lower surface is walkable under the upper one, which in Recast is exactly what walkableHeight expresses",
+  "not_attempted_yet": "no part of the multi level build is implemented"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-overpass-transparency-20261123.json"
+ ]
+}

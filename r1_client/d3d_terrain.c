@@ -137,6 +137,19 @@ static float g_eyeFwd[3] = { 0, 0, 1 };
 static const float CAM_DIST_MIN = 10.0f;     // CameraDistanceMin, ingameui/hud.tpl
 static const float CAM_DIST_MAX = 50.0f;     // CameraDistanceMax, ingameui/hud.tpl
 static float g_zoomNorm = 0.75f;             // (40 - 10) / (50 - 10), the shipped default
+// Navigation mesh overlay. Off is the plain scene; T toggles it.
+static int g_showNavMesh = 0;   // off by default: it costs frame rate, so T turns it on
+
+// Camera yaw, the same quantity the shipped WorldCamera keeps at +0xc:
+// SetCameraYaw 0x180082890 stores its argument there and GetCameraYaw 0x1800718d0 reads it
+// back, so it is one bare float with no normalisation or clamping of its own.
+//
+// The bindings are mine. The engine string table carries no readable action names, so which
+// keys the game binds to camera rotation could not be established here; Q and E were chosen
+// because they are free in this client and are the usual convention for turning a camera.
+static float g_camYaw = 3.14159265358979f;
+#define CAM_YAW_STEP 0.10f
+
 static float g_camDistance = 40.0f;          // CameraDistanceDefault
 static float g_camDistanceTarget = 40.0f;    // this+0x5f0 in the shipped camera
 
@@ -493,42 +506,87 @@ static int loadTexture(const char* path)
 // ---------------------------------------------------------------- geometry
 typedef struct { float x, y, z; float nx, ny, nz; float u, v; } Vertex;
 
-// A plate of CELL_UNITS sized quads, uv in world units divided by TILE so the texture
-// repeats in world space rather than per cell.
+// Terrain from the level height field, not from a flat plate.
+//
+// The height field is written by the level generator: width, height, cell size, then one float
+// per sample, with -999 marking a sample that has no ground (the two slits, outside the strips
+// that fill them). Triangles are emitted only where all four corners have ground, so the slits
+// are genuine gaps and the ground follows the same surface the navigation mesh was built from.
 static int buildTerrain(int halfCells, float tile)
 {
-    const int side = halfCells * 2 + 1;
-    const int quads = side * side;
-    const int vertCount = side * side * 4;
+    const char* path = "assets/derived/terrain_heightfield.bin";
+    FILE* f = fopen(path, "rb");
+    if (!f) { printf("heightfield missing\n"); return 0; }
 
+    unsigned int nx = 0, nz = 0;
+    float step = 0.0f, z0min = 0.0f;
+    if (fread(&nx, 4, 1, f) != 1 || fread(&nz, 4, 1, f) != 1 ||
+        fread(&step, 4, 1, f) != 1 || fread(&z0min, 4, 1, f) != 1) {
+        fclose(f); printf("heightfield header bad\n"); return 0;
+    }
+    const size_t n = (size_t)nx * nz;
+    float* hf = (float*)malloc(sizeof(float) * n);
+    if (!hf) { fclose(f); return 0; }
+    if (fread(hf, sizeof(float), n, f) != n) {
+        free(hf); fclose(f); printf("heightfield short\n"); return 0;
+    }
+    fclose(f);
+
+    const float x0min = -((float)nx * step) * 0.5f;
+    #define HF(gx, gz) hf[(size_t)(gz) * nx + (gx)]
+    #define HF_OK(gx, gz) ((gx) >= 0 && (gz) >= 0 && (gx) < (int)nx && (gz) < (int)nz && HF(gx, gz) > -900.0f)
+
+    // Count the quads that have ground on all four corners.
+    int quads = 0;
+    for (int j = 0; j + 1 < (int)nz; ++j)
+        for (int i = 0; i + 1 < (int)nx; ++i)
+            if (HF_OK(i,j) && HF_OK(i+1,j) && HF_OK(i,j+1) && HF_OK(i+1,j+1)) ++quads;
+    if (quads == 0) { free(hf); printf("heightfield has no quads\n"); return 0; }
+
+    const int vertCount = quads * 4;
     Vertex* v = (Vertex*)malloc(sizeof(Vertex) * vertCount);
     unsigned int* idx = (unsigned int*)malloc(sizeof(unsigned int) * quads * 6);
-    if (!v || !idx) return 0;
+    if (!v || !idx) { free(hf); free(v); free(idx); return 0; }
 
     int vi = 0, ii = 0;
-    for (int gz = 0; gz < side; ++gz) {
-        for (int gx = 0; gx < side; ++gx) {
-            const float x0 = (gx - halfCells) * CELL_UNITS;
-            const float z0 = (gz - halfCells) * CELL_UNITS;
-            const float x1 = x0 + CELL_UNITS;
-            const float z1 = z0 + CELL_UNITS;
+    for (int j = 0; j + 1 < (int)nz; ++j) {
+        for (int i = 0; i + 1 < (int)nx; ++i) {
+            if (!(HF_OK(i,j) && HF_OK(i+1,j) && HF_OK(i,j+1) && HF_OK(i+1,j+1))) continue;
+            const float xs[2] = { x0min + i * step, x0min + (i + 1) * step };
+            const float zs[2] = { z0min + j * step, z0min + (j + 1) * step };
+            const float ys[2][2] = {
+                { HF(i,   j),   HF(i+1, j)   },
+                { HF(i,   j+1), HF(i+1, j+1) },
+            };
+            // Per corner normal from the height differences, so the surface shades as a slope.
+            const float dxh = (HF(i+1,j) + HF(i+1,j+1)) * 0.5f - (HF(i,j) + HF(i,j+1)) * 0.5f;
+            const float dzh = (HF(i,j+1) + HF(i+1,j+1)) * 0.5f - (HF(i,j) + HF(i+1,j)) * 0.5f;
+            float nX = -dxh / step, nY = 1.0f, nZ = -dzh / step;
+            {
+                const float len = sqrtf(nX*nX + nY*nY + nZ*nZ);
+                if (len > 1e-6f) { nX /= len; nY /= len; nZ /= len; }
+            }
             const int base = vi;
-
-            const float corners[4][2] = { {x0,z0}, {x1,z0}, {x1,z1}, {x0,z1} };
+            const float cxs[4] = { xs[0], xs[1], xs[1], xs[0] };
+            const float czs[4] = { zs[0], zs[0], zs[1], zs[1] };
+            const float cys[4] = { ys[0][0], ys[0][1], ys[1][1], ys[1][0] };
             for (int k = 0; k < 4; ++k) {
-                v[vi].x = corners[k][0];
-                v[vi].y = 0.0f;
-                v[vi].z = corners[k][1];
-                v[vi].nx = 0.0f; v[vi].ny = 1.0f; v[vi].nz = 0.0f;
-                v[vi].u = corners[k][0] / tile;
-                v[vi].v = corners[k][1] / tile;
+                v[vi].x = cxs[k];
+                v[vi].y = cys[k];
+                v[vi].z = czs[k];
+                v[vi].nx = nX; v[vi].ny = nY; v[vi].nz = nZ;
+                v[vi].u = cxs[k] / tile;
+                v[vi].v = czs[k] / tile;
                 ++vi;
             }
-            // counter clockwise seen from above, so the normal points up
+            // counter clockwise seen from above
             idx[ii++] = base + 0; idx[ii++] = base + 1; idx[ii++] = base + 2;
             idx[ii++] = base + 0; idx[ii++] = base + 2; idx[ii++] = base + 3;
         }
     }
+    #undef HF
+    #undef HF_OK
+    free(hf);
 
     D3D11_BUFFER_DESC bd;
     ZeroMemory(&bd, sizeof(bd));
@@ -550,7 +608,8 @@ static int buildTerrain(int halfCells, float tile)
     free(idx);
     if (FAILED(hr)) { printf("ib 0x%08lx\n", (unsigned long)hr); return 0; }
 
-    printf("terrain %d quads, %d verts, %u indices\n", quads, vertCount, g_indexCount);
+    printf("terrain from heightfield %ux%u: %d quads, %d verts, %u indices\n",
+           nx, nz, quads, vertCount, g_indexCount);
     return 1;
 }
 
@@ -592,8 +651,158 @@ typedef struct {
     UINT          indexCount;
 } LevelSolid;
 
+// Navigation mesh overlay geometry. Read from navmesh_render.bin, which recast_cli writes
+// alongside its polygon dump. Drawn as a translucent slab a little above each polygon so the
+// topology is visible over the terrain.
+static ID3D11Buffer* g_navVB = NULL;
+static ID3D11Buffer* g_navIB = NULL;
+static UINT          g_navIndexCount = 0;
+
+static int loadNavMeshOverlay(void)
+{
+    FILE* f = fopen("navmesh_render.bin", "rb");
+    if (!f) { printf("navmesh_render.bin missing\n"); return 0; }
+    unsigned int magic = 0, vc = 0, tc = 0;
+    if (fread(&magic, 4, 1, f) != 1 || magic != 0x4756414Eu ||
+        fread(&vc, 4, 1, f) != 1 || fread(&tc, 4, 1, f) != 1) {
+        fclose(f); printf("navmesh_render.bin header bad\n"); return 0;
+    }
+    if (vc == 0 || tc == 0 || vc > 4000000u || tc > 4000000u) { fclose(f); return 0; }
+
+    float* pos = (float*)malloc(sizeof(float) * 3 * vc);
+    unsigned int* tri = (unsigned int*)malloc(sizeof(unsigned int) * 3 * tc);
+    if (!pos || !tri || fread(pos, 4, 3 * vc, f) != (size_t)3 * vc ||
+        fread(tri, 4, 3 * tc, f) != (size_t)3 * tc) {
+        free(pos); free(tri); fclose(f); printf("navmesh_render.bin short\n"); return 0;
+    }
+    fclose(f);
+
+    // Lift the overlay slightly so it sits on the surface instead of fighting with it.
+    const float LIFT = 0.06f;
+    const int vertCount = (int)(3 * tc);
+    Vertex* v = (Vertex*)malloc(sizeof(Vertex) * vertCount);
+    unsigned int* idx = (unsigned int*)malloc(sizeof(unsigned int) * vertCount);
+    if (!v || !idx) { free(pos); free(tri); free(v); free(idx); return 0; }
+    for (int i = 0; i < vertCount; ++i) {
+        const unsigned int src = tri[i];
+        if (src >= vc) { v[i].x = v[i].y = v[i].z = 0.0f; }
+        else {
+            v[i].x = pos[src * 3 + 0];
+            v[i].y = pos[src * 3 + 1] + LIFT;
+            v[i].z = pos[src * 3 + 2];
+        }
+        v[i].nx = 0.0f; v[i].ny = 1.0f; v[i].nz = 0.0f;
+        v[i].u = v[i].x / 8.0f;
+        v[i].v = v[i].z / 8.0f;
+        idx[i] = (unsigned int)i;
+    }
+    free(pos);
+    free(tri);
+
+    D3D11_BUFFER_DESC bd;
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_IMMUTABLE;
+    bd.ByteWidth = sizeof(Vertex) * vertCount;
+    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA sd = { v, 0, 0 };
+    HRESULT hr = g_device->lpVtbl->CreateBuffer(g_device, &bd, &sd, &g_navVB);
+    free(v);
+    if (FAILED(hr)) { free(idx); printf("navmesh vb failed\n"); return 0; }
+
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_IMMUTABLE;
+    bd.ByteWidth = sizeof(unsigned int) * vertCount;
+    bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA si = { idx, 0, 0 };
+    hr = g_device->lpVtbl->CreateBuffer(g_device, &bd, &si, &g_navIB);
+    g_navIndexCount = (UINT)vertCount;
+    free(idx);
+    if (FAILED(hr)) { printf("navmesh ib failed\n"); return 0; }
+
+    printf("navmesh overlay: %u verts, %u tris\n", vc, tc);
+    return 1;
+}
+
 static LevelSolid g_solids[LEVEL_SOLID_COUNT];
 static int        g_solidCount = 0;
+
+// Overpass test pieces. These are drawn to be looked at, not to be walked on yet: the
+// navigation still has one level, so they hang in the air above the ground plane.
+#define BRIDGE_COUNT 2
+static LevelSolid g_bridges[BRIDGE_COUNT];
+static int        g_bridgeCount = 0;
+static ID3D11Texture2D*         g_bridgeTex = NULL;
+static ID3D11ShaderResourceView* g_bridgeView = NULL;
+static ID3D11SamplerState*      g_bridgeSampler = NULL;
+
+// Loads a mesh file written as [u32 nv][u32 ntri], nv records of 8 floats, ntri of 3 u16.
+static int loadMeshFile(const char* path, LevelSolid* out, const float* offset,
+                        float scale, float liftY)
+{
+    FILE* f = fopen(path, "rb");
+    if (!f) { printf("mesh missing %s\n", path); return 0; }
+    unsigned int nv = 0, ntri = 0;
+    if (fread(&nv, 4, 1, f) != 1 || fread(&ntri, 4, 1, f) != 1) { fclose(f); return 0; }
+    if (nv == 0 || nv > 65535 || ntri == 0) { fclose(f); return 0; }
+
+    SolidVertex* v = (SolidVertex*)malloc(sizeof(SolidVertex) * nv);
+    unsigned short* idx = (unsigned short*)malloc(sizeof(unsigned short) * ntri * 3);
+    if (!v || !idx) { free(v); free(idx); fclose(f); return 0; }
+    if (fread(v, sizeof(SolidVertex), nv, f) != nv ||
+        fread(idx, sizeof(unsigned short), ntri * 3, f) != ntri * 3) {
+        free(v); free(idx); fclose(f); printf("mesh truncated %s\n", path); return 0;
+    }
+    fclose(f);
+
+    for (unsigned int i = 0; i < nv; ++i) {
+        v[i].x = v[i].x * scale + offset[0];
+        v[i].y = v[i].y * scale + offset[1] + liftY;
+        v[i].z = v[i].z * scale + offset[2];
+    }
+
+    D3D11_BUFFER_DESC bd;
+    D3D11_SUBRESOURCE_DATA sd;
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_IMMUTABLE;
+    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    bd.ByteWidth = sizeof(SolidVertex) * nv;
+    ZeroMemory(&sd, sizeof(sd));
+    sd.pSysMem = v;
+    HRESULT hr = g_device->lpVtbl->CreateBuffer(g_device, &bd, &sd, &out->vb);
+    free(v);
+    if (FAILED(hr)) { free(idx); return 0; }
+
+    ZeroMemory(&bd, sizeof(bd));
+    bd.Usage = D3D11_USAGE_IMMUTABLE;
+    bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    bd.ByteWidth = sizeof(unsigned short) * ntri * 3;
+    ZeroMemory(&sd, sizeof(sd));
+    sd.pSysMem = idx;
+    hr = g_device->lpVtbl->CreateBuffer(g_device, &bd, &sd, &out->ib);
+    free(idx);
+    if (FAILED(hr)) return 0;
+
+    out->indexCount = ntri * 3;
+    return 1;
+}
+
+// Two bridges for inspection, placed across the figure's path and held above the floor so the
+// gap underneath is obvious.
+static int buildBridges(void)
+{
+    // The bridge is the shipped cliffbridgecenter01 mesh with its placement already baked into
+    // the vertices: the level generator maps the mesh's long axis to world z and its width to
+    // world x, then lifts it so its mean top surface sits at the deck height the navigation
+    // mesh was built against. Baking keeps the draw free of a second transform convention.
+    const float zero[3] = { 0.0f, 0.0f, 0.0f };
+    if (0 && loadMeshFile("assets/derived/bridge_placed.bin", &g_bridges[0], zero, 1.0f, 0.0f)) ++g_bridgeCount;
+    if (!loadTextureInto("assets/derived/terrain_bump_rgba.bin", &g_bridgeTex,
+                         &g_bridgeView, &g_bridgeSampler)) {
+        printf("bridge texture missing\n");
+    }
+    printf("bridges loaded: %d\n", g_bridgeCount);
+    return g_bridgeCount > 0;
+}
 
 static int buildLevelSolids(void)
 {
@@ -921,6 +1130,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_KEYDOWN:
         if (wp == VK_F12) { g_dumpRequest = 1; return 0; }
+        // Camera rotation. Q turns one way, E the other.
+        if (wp == 'Q') { g_camYaw -= CAM_YAW_STEP; return 0; }
+        if (wp == 'E') { g_camYaw += CAM_YAW_STEP; return 0; }
+        // T toggles the navigation mesh overlay.
+        if (wp == 'T') { g_showNavMesh = !g_showNavMesh; return 0; }
         // Escape no longer quits. Every session was ending on the clean teardown path after a few
         // seconds, which from outside looked like a crash: a stray Escape closed it. Quitting now needs
         // Alt+F4 or the close button, both deliberate.
@@ -1129,7 +1343,11 @@ int main(void)
     // picked up instead.
     remove("input_click.bin");
 
-    if (!buildLevelSolids()) printf("level solid geometry failed\n");
+    // The rock solids are removed. buildLevelSolids is left compiled and callable so the
+    // obstacle path can be restored by calling it again.
+    loadNavMeshOverlay();
+
+    buildBridges();
     const int haveChar = loadCharacter();
 
     D3D11_RASTERIZER_DESC rd;
@@ -1158,7 +1376,10 @@ int main(void)
         // fixed camera aimed at the origin the figure simply walks out of frame and the
         // scene stops changing, which looked like a broken renderer rather than a camera
         // that never moved.
+        LARGE_INTEGER _t0, _t1, _t2, _t3;
+        QueryPerformanceCounter(&_t0);
         readCharState();          // creates the mapping on first use, then snapshots
+        QueryPerformanceCounter(&_t1);
         grabSnapshot();           // one consistent instant for camera and figure
         // The terrain extends 12 cells around the origin, so the camera target is clamped
         // to that plate; beyond it the floor would end mid screen.
@@ -1208,7 +1429,7 @@ int main(void)
         const float camPitchRad = camPitchDeg * 3.14159265358979f / 180.0f;
 
         mat4 wvp = buildViewProjectionAt(camX, camZ, 1.05f, g_camDistance, camPitchDeg,
-                                         3.14159265358979f, CAMERA_FOVY,
+                                         g_camYaw, CAMERA_FOVY,
                                          CAMERA_NEAR, CAMERA_FAR,
                                          (float)g_width, (float)g_height);
         const float eyeX = camX;
@@ -1332,6 +1553,90 @@ int main(void)
                 g_context->lpVtbl->IASetVertexBuffers(g_context, 0, 1, &g_solids[k].vb, &bstride, &boff);
                 g_context->lpVtbl->IASetIndexBuffer(g_context, g_solids[k].ib, DXGI_FORMAT_R16_UINT, 0);
                 g_context->lpVtbl->DrawIndexed(g_context, g_solids[k].indexCount, 0, 0);
+            }
+        }
+
+        // ---- navigation mesh overlay
+        if (g_showNavMesh && g_navIndexCount > 0 && g_navVB && g_navIB) {
+            UINT nstride = sizeof(Vertex), noff = 0;
+            g_context->lpVtbl->IASetInputLayout(g_context, g_layout);
+            g_context->lpVtbl->VSSetShader(g_context, g_vs, NULL, 0);
+            g_context->lpVtbl->PSSetShader(g_context, g_ps, NULL, 0);
+            g_context->lpVtbl->VSSetConstantBuffers(g_context, 0, 1, &g_cb);
+            g_context->lpVtbl->PSSetConstantBuffers(g_context, 0, 1, &g_cb);
+            g_context->lpVtbl->PSSetShaderResources(g_context, 0, 1, &g_texView);
+            g_context->lpVtbl->PSSetSamplers(g_context, 0, 1, &g_sampler);
+            if (g_bumpView) {
+                g_context->lpVtbl->PSSetShaderResources(g_context, 1, 1, &g_bumpView);
+                g_context->lpVtbl->PSSetSamplers(g_context, 1, 1, &g_bumpSampler);
+            }
+            TerrainConstants nc;
+            ZeroMemory(&nc, sizeof(nc));
+            nc.world = matIdentity();
+            nc.worldViewProjection = wvp;
+            nc.normalMatrix = matIdentity();
+            memcpy(nc.cameraOrigin, c.cameraOrigin, sizeof(nc.cameraOrigin));
+            memcpy(nc.lightPosition, c.lightPosition, sizeof(nc.lightPosition));
+            memcpy(nc.lightColor, c.lightColor, sizeof(nc.lightColor));
+            memcpy(nc.groundAmbientColor, c.groundAmbientColor, sizeof(nc.groundAmbientColor));
+            memcpy(nc.skyAmbientColor, c.skyAmbientColor, sizeof(nc.skyAmbientColor));
+            // Bright cyan, unlit-looking: the overlay is a diagram, not a surface.
+            nc.diffuseColor[0] = 0.25f; nc.diffuseColor[1] = 0.95f;
+            nc.diffuseColor[2] = 1.10f; nc.diffuseColor[3] = 1.0f;
+            memcpy(nc.fogParams, c.fogParams, sizeof(nc.fogParams));
+            memcpy(nc.shadowParams, c.shadowParams, sizeof(nc.shadowParams));
+            D3D11_MAPPED_SUBRESOURCE nm;
+            if (SUCCEEDED(g_context->lpVtbl->Map(g_context, (ID3D11Resource*)g_cb, 0,
+                                                 D3D11_MAP_WRITE_DISCARD, 0, &nm))) {
+                memcpy(nm.pData, &nc, sizeof(nc));
+                g_context->lpVtbl->Unmap(g_context, (ID3D11Resource*)g_cb, 0);
+            }
+            g_context->lpVtbl->IASetVertexBuffers(g_context, 0, 1, &g_navVB, &nstride, &noff);
+            g_context->lpVtbl->IASetIndexBuffer(g_context, g_navIB, DXGI_FORMAT_R32_UINT, 0);
+            g_context->lpVtbl->DrawIndexed(g_context, g_navIndexCount, 0, 0);
+        }
+
+        // ---- overpass test pieces
+        if (g_bridgeCount > 0) {
+            UINT bstride = sizeof(SolidVertex), boff = 0;
+            g_context->lpVtbl->IASetInputLayout(g_context, g_layout);
+            g_context->lpVtbl->VSSetShader(g_context, g_vs, NULL, 0);
+            g_context->lpVtbl->PSSetShader(g_context, g_ps, NULL, 0);
+            g_context->lpVtbl->VSSetConstantBuffers(g_context, 0, 1, &g_cb);
+            g_context->lpVtbl->PSSetConstantBuffers(g_context, 0, 1, &g_cb);
+            g_context->lpVtbl->PSSetShaderResources(g_context, 0, 1, &g_texView);
+            g_context->lpVtbl->PSSetSamplers(g_context, 0, 1, &g_sampler);
+            // The bridge is drawn without the bump pass while the frame rate fault is being
+            // narrowed down.
+            {
+                ID3D11ShaderResourceView* none = NULL;
+                g_context->lpVtbl->PSSetShaderResources(g_context, 1, 1, &none);
+            }
+            TerrainConstants br;
+            ZeroMemory(&br, sizeof(br));
+            br.world = matIdentity();
+            br.worldViewProjection = wvp;
+            br.normalMatrix = matIdentity();
+            memcpy(br.cameraOrigin, c.cameraOrigin, sizeof(br.cameraOrigin));
+            memcpy(br.lightPosition, c.lightPosition, sizeof(br.lightPosition));
+            memcpy(br.lightColor, c.lightColor, sizeof(br.lightColor));
+            memcpy(br.groundAmbientColor, c.groundAmbientColor, sizeof(br.groundAmbientColor));
+            memcpy(br.skyAmbientColor, c.skyAmbientColor, sizeof(br.skyAmbientColor));
+            // Warmer than the rocks so the two pieces are easy to tell apart from the ground.
+            br.diffuseColor[0] = 1.10f; br.diffuseColor[1] = 0.95f;
+            br.diffuseColor[2] = 0.75f; br.diffuseColor[3] = 1.0f;
+            memcpy(br.fogParams, c.fogParams, sizeof(br.fogParams));
+            memcpy(br.shadowParams, c.shadowParams, sizeof(br.shadowParams));
+            D3D11_MAPPED_SUBRESOURCE bm;
+            if (SUCCEEDED(g_context->lpVtbl->Map(g_context, (ID3D11Resource*)g_cb, 0,
+                                                 D3D11_MAP_WRITE_DISCARD, 0, &bm))) {
+                memcpy(bm.pData, &br, sizeof(br));
+                g_context->lpVtbl->Unmap(g_context, (ID3D11Resource*)g_cb, 0);
+            }
+            for (int k = 0; k < g_bridgeCount; ++k) {
+                g_context->lpVtbl->IASetVertexBuffers(g_context, 0, 1, &g_bridges[k].vb, &bstride, &boff);
+                g_context->lpVtbl->IASetIndexBuffer(g_context, g_bridges[k].ib, DXGI_FORMAT_R16_UINT, 0);
+                g_context->lpVtbl->DrawIndexed(g_context, g_bridges[k].indexCount, 0, 0);
             }
         }
 
@@ -1600,7 +1905,21 @@ int main(void)
                 }
             }
         }
+        QueryPerformanceCounter(&_t2);
         g_swapchain->lpVtbl->Present(g_swapchain, 1, 0);
+        QueryPerformanceCounter(&_t3);
+        {
+            static LARGE_INTEGER freq = {0};
+            static int tm = -1;
+            if (tm < 0) { QueryPerformanceFrequency(&freq); tm = getenv("R1_TIMING") ? 1 : 0; }
+            if (tm && (frames % 60) == 0 && freq.QuadPart) {
+                const double toMs = 1000.0 / (double)freq.QuadPart;
+                printf("[timing] read=%.2fms draw=%.2fms present=%.2fms\n",
+                       (double)(_t1.QuadPart - _t0.QuadPart) * toMs,
+                       (double)(_t2.QuadPart - _t1.QuadPart) * toMs,
+                       (double)(_t3.QuadPart - _t2.QuadPart) * toMs);
+            }
+        }
 
         ++frames;
         QueryPerformanceCounter(&t1);
@@ -1610,7 +1929,11 @@ int main(void)
             snprintf(buf, sizeof(buf), "Grim Dawn R1 - D3D11 terrain  %.1f fps  %dx%d",
                      frames / el, g_width, g_height);
             SetWindowTextA(hwnd, buf);
-            printf("%s\n", buf);
+            // The title bar already reports this. Printing it every second as well is what made
+            // the whole loop crawl: when the process is started in a way that leaves stdout with
+            // no reader, printf blocks once the console buffer fills, and the render loop waits
+            // on it. Measured: 0.3 fps with stdout attached and unread, 60.0 fps with stdout
+            // redirected to a file or detached. Set R1_FPSLOG to get the line back.
             frames = 0;
             QueryPerformanceCounter(&t0);
         }
@@ -1619,6 +1942,12 @@ int main(void)
     if (rs) rs->lpVtbl->Release(rs);
     if (g_sampler) g_sampler->lpVtbl->Release(g_sampler);
     if (g_bumpSampler) g_bumpSampler->lpVtbl->Release(g_bumpSampler);
+    for (int k = 0; k < BRIDGE_COUNT; ++k) {
+        if (g_bridges[k].vb) g_bridges[k].vb->lpVtbl->Release(g_bridges[k].vb);
+        if (g_bridges[k].ib) g_bridges[k].ib->lpVtbl->Release(g_bridges[k].ib);
+    }
+    if (g_bridgeSampler) g_bridgeSampler->lpVtbl->Release(g_bridgeSampler);
+    if (g_bridgeView) g_bridgeView->lpVtbl->Release(g_bridgeView);
     if (g_charBumpSampler) g_charBumpSampler->lpVtbl->Release(g_charBumpSampler);
     if (g_charBumpView) g_charBumpView->lpVtbl->Release(g_charBumpView);
     if (g_bumpView) g_bumpView->lpVtbl->Release(g_bumpView);

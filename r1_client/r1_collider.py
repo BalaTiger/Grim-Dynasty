@@ -415,3 +415,340 @@ def validate_path(waypoints, footprints):
             out.append((x, a[1], z))
         out.append(b)
     return out
+
+
+# ---------------------------------------------------------------- overpass level geometry
+
+# The level is two plateaus with a gap between them, and a bridge deck across the gap.
+#
+# The bridge mesh is cliffbridgecenter01: 22.33 by 6.22 by 8.71 units, a flat top at about
+# 9.5 local Y and an arch underneath whose underside runs from 3.85 at the ends up to 6.32 in
+# the middle. So it is a deck over an opening, which is what an overpass needs.
+OVERPASS = {
+    'extent': 40.0,          # plate half size along x
+    'depth': 30.0,           # plate half size along z
+    # Wider slits, and a deck low enough that the ramps fit inside the openings.
+    #
+    # The ramp has to land on the outer edge of a slit and still be walkable, and a ramp of
+    # length L can only climb L*tan(35) and stay gentle. Widening the slit buys that length:
+    #   slit centre 10, slit width 8 -> outer edge 14, inner edge 6.
+    #   deck spans the middle band, z in [-6, 6], so the deck is 12 wide.
+    #   ramp runs from 6 to 14, which is 8 units for a 5.6 rise: 35 degrees.
+    #   deck height 5.27, clearance under it 5.27 against a figure 2.556 tall.
+    # The bridge art is scaled 22.33 -> 12, which is 0.537, so its arch is compressed but not
+    # flattened the way a 0.22 scale was.
+    'slit_z': (-10.0, 10.0),  # the two horizontal slits, by centre
+    'slit_half': 4.0,         # each slit is 8 units wide
+    'strip_centres': (-30.0, 0.0, 30.0),   # left, middle, right vertical strips
+    'strip_half_width': 4.0,               # each strip is 8 units wide
+    'deck_y': 5.27,
+    'deck_half': 6.0,        # deck spans the middle band, -6 .. 6
+    'ramp_foot': 14.0,       # the slit's outer edge
+    'bridge_span': 12.0,     # the art is scaled to the deck's length
+    'ground_amp': 1.2,       # how far the ground surface undulates
+}
+
+# The ground is no longer a flat plate. It is a height field with a shallow basin under the
+# bridge and gentle undulation elsewhere, kept small so that the bridge keeps its clearance and
+# no new layers appear: the amplitude is 1.2 against a walkableHeight of 1.5 world units and a
+# deck clearance of 6.5, so nothing is stacked that was not stacked before.
+def ground_height(x, z, cfg=None):
+    """Height of the ground surface at (x, z). Topology-neutral: it never changes the layout."""
+    o = cfg or OVERPASS
+    amp = o['ground_amp']
+    # Basin centred under the bridge, so the passage dips slightly and reads as a cutting.
+    d = math.sqrt((x / 9.0) ** 2 + (z / 7.0) ** 2)
+    basin = -amp * math.exp(-d * d)
+    # Long, low undulation, phased so the slit shoulders stay near zero.
+    ripple = 0.45 * amp * math.sin(x / 11.0) * math.cos(z / 13.0)
+    return basin + ripple
+
+
+def overpass_triangles(cell=0.5, cfg=None):
+    """The overpass test level, shaped to the shipped bridge art.
+
+    Topology is the same as the verified flat version: three bands separated by two slits, two
+    coplanar vertical strips that fill the slits, and a middle strip that leaves band A, passes
+    over band B and lands in band C.
+
+    What changed is the surface. The ground is a height field from ground_height() instead of a
+    plane, and the deck follows the bridge mesh's own top surface: the art's long axis maps to z
+    and its width to x, so the deck inherits the mesh's slight rise towards its middle and its
+    fall at the ends. Between the deck and the ground are ramps.
+
+    Ramp slope: the deck sits at 6.5 and the bridge spans 22.33 of the strip's 40, leaving 8.83
+    of run at each end, which is 36.4 degrees, inside Recast's 45 degree limit.
+    """
+    o = cfg or OVERPASS
+    ext = o['extent']
+    depth = o['depth']
+    slit_z = o['slit_z']
+    slit_half = o['slit_half']
+    strips = o['strip_centres']
+    strip_hw = o['strip_half_width']
+    deck_y = o['deck_y']
+    bridge_span = o['bridge_span']
+
+    gaps = sorted((zc - slit_half, zc + slit_half) for zc in slit_z)
+
+    verts = []
+    tris = []
+
+    def quad(p0, p1, p2, p3):
+        b = len(verts) // 3
+        for p in (p0, p1, p2, p3):
+            verts.extend(p)
+        tris.extend((b + 0, b + 1, b + 2))
+        tris.extend((b + 0, b + 2, b + 3))
+
+    # ---- ground as a height field, slits left open
+    nx = int(round(2 * ext / cell))
+    dx = 2 * ext / nx
+    nz = int(round(2 * depth / cell))
+    dz = 2 * depth / nz
+    sides = [strips[0], strips[2]] if len(strips) >= 3 else []
+    for j in range(nz):
+        z0 = -depth + j * dz
+        z1 = z0 + dz
+        zc = (z0 + z1) * 0.5
+        in_slit = any(lo <= zc <= hi for lo, hi in gaps)
+        for i in range(nx):
+            x0 = -ext + i * dx
+            x1 = x0 + dx
+            xc = (x0 + x1) * 0.5
+            if in_slit and not any(abs(xc - sc) <= strip_hw for sc in sides):
+                continue
+            y00 = ground_height(x0, z0, o)
+            y01 = ground_height(x0, z1, o)
+            y11 = ground_height(x1, z1, o)
+            y10 = ground_height(x1, z0, o)
+            quad((x0, y00, z0), (x0, y01, z1), (x1, y11, z1), (x1, y10, z0))
+
+    if len(strips) < 2:
+        return verts, tris
+
+    # ---- middle strip: ramps plus a deck that follows the bridge mesh
+    mx0 = strips[1] - strip_hw
+    mx1 = strips[1] + strip_hw
+    ramp_foot = o.get('ramp_foot', depth)
+    half_span = bridge_span * 0.5
+    crest_a = -half_span
+    crest_b = half_span
+    # The ramps land on the outer edge of the slits, not at the edge of the plate. That puts the
+    # ground contact where the level actually changes from solid to opening, and stops the ramp
+    # from occupying the whole plate.
+    foot_a = -ramp_foot
+    foot_b = ramp_foot
+
+    # Deck height offset: place the art's mean top surface at deck_y.
+    mean_top = _bridge_mean_top()
+    lift = deck_y - mean_top
+
+    # Ramp up: from the ground at the plate edge to the deck at the bridge's near end.
+    nrz = max(1, int(round(abs(crest_a - foot_a) / cell)))
+    for i in range(nrz):
+        t0 = i / nrz
+        t1 = (i + 1) / nrz
+        za = foot_a + (crest_a - foot_a) * t0
+        zb = foot_a + (crest_a - foot_a) * t1
+        ya = ground_height((mx0 + mx1) * 0.5, za, o) + (deck_y - ground_height((mx0 + mx1) * 0.5, za, o)) * t0
+        yb = ground_height((mx0 + mx1) * 0.5, zb, o) + (deck_y - ground_height((mx0 + mx1) * 0.5, zb, o)) * t1
+        quad((mx0, ya, za), (mx0, yb, zb), (mx1, yb, zb), (mx1, ya, za))
+
+    # Deck: one quad per cell across the bridge.
+    #
+    # The earlier form looped over the two sides inside the cell loop and carried
+    # left_a/left_b/right_a/right_b from one iteration to the next, so the quad it finally
+    # emitted was built from a mix of the current cell and the previous one. The result was
+    # 34 triangles across the whole deck instead of the expected 48, with gaps at z=1..2 and
+    # z=5..6, and that is the seam that showed up between the deck and both ramps.
+    ndz = max(1, int(round(bridge_span / cell)))
+    for i in range(ndz):
+        za = crest_a + bridge_span * (i / ndz)
+        zb = crest_a + bridge_span * ((i + 1) / ndz)
+        ua = (za - crest_a) / bridge_span
+        ub = (zb - crest_a) / bridge_span
+        # Sample the art across the deck near each edge; a missing sample falls back to the
+        # mean so the quad stays flat rather than collapsing.
+        # Flat deck at deck_y.
+        #
+        # The art's top surface is not level: it rises towards its middle and rolls off at the
+        # ends, by about 0.9 units. Sampling it made the deck wobble, and at z = 5.1..5.4 the
+        # step to the neighbouring cell exceeded walkableClimb, so Recast rejected those four
+        # rows and the navigation mesh had a hole between the deck and the ramp. The ramps are
+        # built against deck_y, so the deck is held at deck_y and the art is left to the
+        # renderer, where a 0.9 unit wobble is invisible.
+        la = deck_y; lb = deck_y; ra = deck_y; rb = deck_y
+        # Pin the two ends to the deck height.
+        #
+        # The art's top surface rolls off near its ends: sampled there it reads about a unit
+        # lower than its mean, and after the lift that put the deck edge at 4.32 while the ramp
+        # head sat at 5.27. Recast then saw a step at z = +/-6 and the navigation mesh came out
+        # with the deck separated from both ramps. The ends are therefore forced to deck_y,
+        # which is the height the ramps are built against.
+        if i == 0:
+            la = deck_y; ra = deck_y
+        if i == ndz - 1:
+            lb = deck_y; rb = deck_y
+        quad((mx0, la, za), (mx0, lb, zb), (mx1, rb, zb), (mx1, ra, za))
+
+    # Ramp down.
+    nrz2 = max(1, int(round(abs(foot_b - crest_b) / cell)))
+    for i in range(nrz2):
+        t0 = i / nrz2
+        t1 = (i + 1) / nrz2
+        za = crest_b + (foot_b - crest_b) * t0
+        zb = crest_b + (foot_b - crest_b) * t1
+        ya = deck_y + (ground_height((mx0 + mx1) * 0.5, za, o) - deck_y) * t0
+        yb = deck_y + (ground_height((mx0 + mx1) * 0.5, zb, o) - deck_y) * t1
+        quad((mx0, ya, za), (mx0, yb, zb), (mx1, yb, zb), (mx1, ya, za))
+
+    return verts, tris
+
+
+# ---------------------------------------------------------------- bridge art sampling
+
+BRIDGE_MSH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          'assets', 'mesh', 'cliffbridgecenter01.msh')
+
+_bridge_cache = {}
+
+
+def _bridge_top_grid(nx=200, nz=60):
+    """Heightmap of the bridge mesh's top surface, sampled on its own XZ box.
+
+    Returns (xmin, xmax, zmin, zmax, grid) with grid[i][j] the highest surface at that point,
+    or None where the mesh does not cover it. Taking the maximum across all covering triangles
+    picks the deck rather than the arch underneath.
+    """
+    key = (nx, nz)
+    if key in _bridge_cache:
+        return _bridge_cache[key]
+    verts, tris = read_msh(BRIDGE_MSH)
+    xs = [v[0] for v in verts]
+    zs = [v[2] for v in verts]
+    xmin, xmax = min(xs), max(xs)
+    zmin, zmax = min(zs), max(zs)
+    grid = [[None] * nz for _ in range(nx)]
+    for i in range(nx):
+        x = xmin + (xmax - xmin) * (i + 0.5) / nx
+        for j in range(nz):
+            z = zmin + (zmax - zmin) * (j + 0.5) / nz
+            best = None
+            for (a, b, c) in tris:
+                p0, p1, p2 = verts[a], verts[b], verts[c]
+                d1 = (x - p1[0]) * (p0[2] - p1[2]) - (p0[0] - p1[0]) * (z - p1[2])
+                d2 = (x - p2[0]) * (p1[2] - p2[2]) - (p1[0] - p2[0]) * (z - p2[2])
+                d3 = (x - p0[0]) * (p2[2] - p0[2]) - (p2[0] - p0[0]) * (z - p0[2])
+                neg = (d1 < 0) or (d2 < 0) or (d3 < 0)
+                pos = (d1 > 0) or (d2 > 0) or (d3 > 0)
+                if neg and pos:
+                    continue
+                den = (p1[2] - p2[2]) * (p0[0] - p2[0]) + (p2[0] - p1[0]) * (p0[2] - p2[2])
+                if abs(den) < 1e-9:
+                    continue
+                w0 = ((p1[2] - p2[2]) * (x - p2[0]) + (p2[0] - p1[0]) * (z - p2[2])) / den
+                w1 = ((p2[2] - p0[2]) * (x - p2[0]) + (p0[0] - p2[0]) * (z - p2[2])) / den
+                w2 = 1.0 - w0 - w1
+                y = w0 * p0[1] + w1 * p1[1] + w2 * p2[1]
+                if best is None or y > best:
+                    best = y
+            grid[i][j] = best
+    out = (xmin, xmax, zmin, zmax, grid)
+    _bridge_cache[key] = out
+    return out
+
+
+def _bridge_mean_top():
+    """Mean height of the bridge's top surface, used to place it at the chosen deck height."""
+    if '_mean_top' in _bridge_cache:
+        return _bridge_cache['_mean_top']
+    xmin, xmax, zmin, zmax, grid = _bridge_top_grid()
+    # Only the middle band of the deck, away from the ends where the art rolls off.
+    nx = len(grid)
+    nz = len(grid[0])
+    vals = []
+    for i in range(nx // 6, nx - nx // 6):
+        for j in range(nz // 4, nz - nz // 4):
+            if grid[i][j] is not None:
+                vals.append(grid[i][j])
+    mean = sum(vals) / len(vals) if vals else 9.6
+    _bridge_cache['_mean_top'] = mean
+    return mean
+
+
+def bridge_deck_height(u, v):
+    """Top surface height of the bridge at normalised position (u along its long axis, v
+    across). u and v are 0..1. Returns None outside the mesh.
+    """
+    xmin, xmax, zmin, zmax, grid = _bridge_top_grid()
+    nx = len(grid)
+    nz = len(grid[0])
+    i = min(nx - 1, max(0, int(u * nx)))
+    j = min(nz - 1, max(0, int(v * nz)))
+    return grid[i][j]
+
+
+def write_triangle_file(path, verts, tris):
+    """Write the TRIS format recast_cli reads."""
+    nv = len(verts) // 3
+    nt = len(tris) // 3
+    with open(path, 'w') as f:
+        f.write('TRIS\n')
+        f.write('%d %d\n' % (nv, nt))
+        for i in range(nv):
+            f.write('%.4f %.4f %.4f\n' % (verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]))
+        for i in range(nt):
+            f.write('%d %d %d\n' % (tris[i * 3], tris[i * 3 + 1], tris[i * 3 + 2]))
+    return nv, nt
+
+
+def surface_height(x, z, cfg=None, prefer_y=None):
+    """Height of the walkable surface at (x, z), or None where there is no ground.
+
+    Only two surfaces exist in this level: the ground, and the deck built over the middle
+    strip. The deck wins where it covers the point, because that is what the figure would stand
+    on if it were up there; the caller decides which one it is on by passing its current height.
+    Returns (height, which) with which being 'ground', 'deck' or 'slope'.
+    """
+    o = cfg or OVERPASS
+    gaps = sorted((zc - o['slit_half'], zc + o['slit_half']) for zc in o['slit_z'])
+    strips = o['strip_centres']
+    shw = o['strip_half_width']
+
+    on_middle = len(strips) >= 2 and abs(x - strips[1]) <= shw
+    in_slit = any(lo <= z <= hi for lo, hi in gaps)
+    in_strip_fill = False
+    if len(strips) >= 3:
+        in_strip_fill = any(abs(x - sc) <= shw for sc in (strips[0], strips[2]))
+
+    ground = ground_height(x, z, o)
+
+    # The deck is checked first. Inside a slit there is no ground at all, but the middle strip
+    # still carries a surface over it, so testing the slit before the deck reported "no ground"
+    # along the whole bridge span and the figure fell back to y = 0 underneath the mesh.
+    if on_middle:
+        half = o['bridge_span'] * 0.5
+        foot = o.get('ramp_foot', o['depth'])
+        # Deck first, then the ramps outboard of it, then the plate beyond their feet. The three
+        # share their end points exactly, so the surface is continuous and the figure's height
+        # has nothing to step over at a boundary.
+        if -half <= z <= half:
+            # Two surfaces exist here: the deck and the ground beneath it. Which one applies is
+            # decided by where the figure already is, which is what World::PutOnFloor does by
+            # probing downward from head height rather than picking a height for the caller.
+            if prefer_y is not None and abs(prefer_y - ground) < abs(prefer_y - o['deck_y']):
+                return ground, 'ground'
+            return o['deck_y'], 'deck'
+        if -foot <= z < -half:
+            t = (z - (-foot)) / ((-half) - (-foot))
+            gy = ground_height(x, z, o)
+            return gy + (o['deck_y'] - gy) * t, 'slope'
+        if half < z <= foot:
+            t = (z - half) / (foot - half)
+            gy = ground_height(x, z, o)
+            return o['deck_y'] + (gy - o['deck_y']) * t, 'slope'
+
+    if in_slit and not in_strip_fill:
+        return None
+    return ground, 'ground'

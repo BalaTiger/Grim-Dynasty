@@ -1,0 +1,20 @@
+{
+ "schema": "grim-dynasty-r1-slits-v1",
+ "what_was_built": "a single flat plate, 68 by 40 units, with two parallel slits cut across it in z, each 4 units wide at z = -6 and z = +6, full width in x. All triangles at y=0, so one layer: the compact heightfield reports multi=0 and rcBuildHeightfieldLayers reports 1 layer.",
+ "confirmed_correct": {
+  "geometry": "4352 triangles, x[-34,34], z[-20,20], one Y value",
+  "contours": "three contours, each spanning the full width: cont 0 z[-20,-8], cont 1 z[-4,4], cont 2 z[8,20]. So the carve is right and three bands are the correct expectation, not two.",
+  "region_ids": "tried rcBuildRegions, rcBuildRegionsMonotone and rcBuildLayerRegions; all three produce three full width contours, so the region stage is not the fault."
+ },
+ "the_defect": {
+  "symptom": "rcBuildPolyMesh returns npolys=285 but the polygons are malformed: 108 of them are empty, 34 carry a single vertex, 38 carry three, 105 carry four. The z centres only run from -20.0 to 3.7, so the third band, z[8,20], has no polygons at all, and the middle band is broken into segments with three gaps.",
+  "why_the_earlier_report_was_wrong": "the first dump wrote pmesh->polys straight through, padding included, so a short polygon looked like a four vertex one with holes. The dump now stops at the first 0xffff. That change is what revealed the 108 empty records; they are in the source data, not an artefact of the dump.",
+  "what_is_ruled_out": "capacity (maxpolys 506 against npolys 285), the region builder (three variants all agree), the contour simplification settings (tested maxError 0.1 to 2.0 and maxEdgeLen 2 to 30, nconts stayed 3), and the geometry itself, which is symmetric and complete.",
+  "what_is_not_yet_known": "why rcBuildPolyMesh emits empty and single vertex records."
+ },
+ "note_on_the_users_observation": "the user said the second slit had landed on the map boundary and that only two bands should result. Measurement shows both slits are interior, at z=-6 and z=+6 inside a plate that runs to z=+/-20, and the contour stage does produce three full width bands. What looked like a third band splitting in the middle is the polygon stage losing the southern band entirely and chopping the middle one.",
+ "artifacts": [
+  "docs/reverse-client/navmesh-slits-20261124.png",
+  "r1_client/navpoly_dump.txt"
+ ]
+}
