@@ -1,0 +1,57 @@
+python -m ming.check_beilu
+辽东 37 authored roads 179 zones 499 trails. Offshore: ['皮岛', '觉华岛']
+All roads 549 authored 43 regional 506
+77 landmarks, main road zones Counter({'明军': 20})
+Town centres and walls passed ['宁远', '塔山', '杏山', '松山', '锦州', '京师', '密云', '古北口'] field crossings passed ['红螺隘关', '塔山隘口', '松坳药栈', '温榆分水廊', '牛山石券', '石匣南关', '卧虎关墙']
+Overlapping terrain, water and collision checks passed
+红螺隘关 明军 both approaches passed
+塔山隘口 明军 both approaches passed
+松坳药栈 明军 both approaches passed
+温榆分水廊 明军 both approaches passed
+牛山石券 明军 both approaches passed
+石匣南关 明军 both approaches passed
+卧虎关墙 明军 both approaches passed
+322 markers, 15 new meshes, 68 yards passed
+凌水浮梁 both banks and three loading centres passed
+spawn at (22896.3, 4.1, -29291.9)
+('松山', '锦州') single-goal detour 89.66 direct 48.0
+spawn at (22713.3, 1.7, -29016.8)
+('杏山', '松山') single-goal detour 94.89 direct 74.0
+spawn at (11851.5, 5.0, -26349.1)
+('京师', '密云') single-goal detour 156.86 direct 68.0
+spawn at (13080.4, 8.1, -27689.3)
+('密云', '古北口') single-goal detour 76.36 direct 70.0
+
+python -m ming.check_forks --beilu
+77 trails passed 1038 queries 0 failed
+
+python -m ming.check_liao
+60 landmarks, main road zones Counter({'后金': 19, '明军': 7, '争夺地': 2})
+Town centres and walls passed ['锦州', '小凌河', '大凌河', '广宁', '牛庄', '辽阳', '沈阳'] field crossings passed ['明关', '残关', '苇栈', '木关', '旗门']
+Overlapping terrain, water and collision checks passed
+
+python -m ming.check_layers --all
+425 layered crossings passed Counter({'cliff': 248, 'pass': 43, 'gallery': 40, 'junction': 39, 'wall': 36, 'stockade': 17, 'palace': 2}) failures 0
+
+python -m ming.audit_wild
+548 main routes, 5749 branches, 32019 legs, 1336272 samples
+Counter() []
+
+python -m ming.verify --all
+467 mainland road nodes, 6 offshore locations Counter({'支道': 374, '驿路': 175})
+North bridge detour 74.7 vs 42 direct
+Old straight line cut by 19 steep cells. Overlap passed.
+473 Recast scenes passed 105.4 s
+spawn at (11632.0, 0.0, -26044.0)
+['京师', '朝阳门外', '八里庄', '通惠河西岸', '通州'] length 762.4 highest 11.0 patches 30 ticks 2422
+['通州', '通惠河西岸', '南堤纤道', '芦湾旧埠', '南堤纤道', '八里庄', '古槐坡', '古槐寺', '古槐坡', '朝阳门外', '京师'] length 968.6 highest 22.0 patches 36 ticks 3070
+Driver over and under: ['palace', 'wall', 'stockade', 'cliff', 'pass', 'gallery', 'junction']
+Driver traversal, streaming, read-only atlas passed
+
+python -m unittest test_click_paths
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.583s
+
+OK
+[level] 92 terrain cells skipped by SlopeImpassable, 39240 triangles total

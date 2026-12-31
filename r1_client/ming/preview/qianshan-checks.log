@@ -1,0 +1,54 @@
+python -m ming.check_qianshan
+69 landmarks, main road zones Counter({'后金': 19})
+Town centres and walls passed ['海州卫', '析木城', '岫岩', '凤凰城'] field crossings passed ['马风运石廊', '龙凤悬栈', '分水岭关', '桦谷排木廊', '岫东石券', '哨河望水楼', '鸡冠岩栈', '西垒瓮门']
+Overlapping terrain, water and collision checks passed
+马风运石廊 后金 both approaches passed
+龙凤悬栈 后金 both approaches passed
+分水岭关 后金 both approaches passed
+桦谷排木廊 后金 both approaches passed
+岫东石券 后金 both approaches passed
+哨河望水楼 后金 both approaches passed
+鸡冠岩栈 后金 both approaches passed
+西垒瓮门 后金 both approaches passed
+209 placements passed
+254 markers, 27 mesh types, 53 yards passed
+Divide 20.94 five fords [(1039, 1057), (1080, 1110), (1145, 1163), (1220, 1233), (1294, 1312)]
+桦谷集材坪 passed both ways across nine patch centres
+spawn at (26937.2, 4.9, -28605.6)
+(('海州卫', '析木城'), (177, -48)) single-goal detour 83.97 direct 72.0
+spawn at (27562.1, 6.8, -27867.0)
+(('析木城', '岫岩'), (570, -61)) single-goal detour 84.35 direct 72.0
+spawn at (29185.6, 6.7, -27484.6)
+(('岫岩', '凤凰城'), (1222, -50)) single-goal detour 89.43 direct 72.0
+spawn at (29664.4, 2.0, -27427.5)
+(('岫岩', '凤凰城'), (1674, 111)) single-goal detour 120.4 direct 58.0
+
+python -m ming.check_forks --qianshan
+69 trails passed 950 queries 0 failed
+
+python -m ming.check_wild --qianshan 1 2
+spawn at (27138.0, 6.0, -28252.0)
+('析木城', '岫岩') 25 (27331.689453, 9.079652156407427, -28007.763672)
+('析木城', '岫岩') 50 (27501.962891, 13.94004150409971, -27930.509766)
+('析木城', '岫岩') 75 (27584.443359, 27.477837946660475, -27553.822266)
+('析木城', '岫岩') 100 (27738.515625, 3.227637340809183, -27477.964844)
+('析木城', '岫岩') 125 (27900.861328, 3.9453575135768166, -27166.388672)
+('析木城', '岫岩') 142 clicks 100 patches 2619.98 units 1.5 28.1 ['析木城', '姑嫂石', '龙凤峪', '松坨子林海', '海岫分水岭', '大偏岭', '五道河', '雅河口', '岫岩']
+
+python -m ming.check_layers --all
+422 layered crossings passed Counter({'cliff': 250, 'pass': 41, 'junction': 38, 'gallery': 38, 'wall': 36, 'stockade': 17, 'palace': 2}) failures 0
+
+python -m ming.audit_wild
+548 main routes, 5701 branches, 31818 legs, 1328556 samples
+Counter() []
+
+python -m ming.verify --all
+467 mainland road nodes, 6 offshore locations Counter({'支道': 374, '驿路': 175})
+North bridge detour 74.7 vs 42 direct
+Old straight line cut by 19 steep cells. Overlap passed.
+473 Recast scenes passed 108.8 s
+spawn at (11632.0, 0.0, -26044.0)
+['京师', '朝阳门外', '八里庄', '通惠河西岸', '通州'] length 762.4 highest 11.0 patches 30 ticks 2422
+['通州', '通惠河西岸', '南堤纤道', '芦湾旧埠', '南堤纤道', '八里庄', '古槐坡', '古槐寺', '古槐坡', '朝阳门外', '京师'] length 968.6 highest 22.0 patches 36 ticks 3070
+Driver over and under: ['palace', 'wall', 'stockade', 'cliff', 'pass', 'gallery', 'junction']
+Driver traversal, streaming, read-only atlas passed

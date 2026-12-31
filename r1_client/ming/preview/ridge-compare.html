@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>古槐坡北崖 · 实机对照与绕行路线</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#eee6d3;background:#121c1b;font:15px/1.65 "Microsoft YaHei",sans-serif}
+main{max-width:2000px;margin:auto;padding:clamp(14px,2.3vw,46px)}
+header,nav,.controls,.legend,footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,footer{justify-content:space-between;border-bottom:1px solid #4f5749;padding-bottom:15px}
+h1,h2{margin:0;font:600 28px/1.5 SimSun,serif;letter-spacing:.12em}h2{font-size:21px}
+small,footer,.legend{font-size:13px;color:#c1beaa}strong,a{color:#ebc582}a{text-underline-offset:4px}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(370px,1fr);gap:clamp(20px,2.4vw,48px)}
+nav,.title{min-height:78px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+button{font:inherit;font-size:14px;color:#e3d9be;background:#1c2d2a;cursor:pointer;border:1px solid #515d53;border-radius:3px;padding:6px 13px}
+button:hover,button:focus-visible{border-color:#d4b475}
+button[aria-pressed=true]{background:#843c28;color:#fff6de;border-color:#b57550}
+#stage{position:relative;aspect-ratio:5/3;overflow:hidden;background:#0e1210;--split:0%}
+#stage img,#divider{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#stage #old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#divider{cursor:ew-resize;opacity:0}#stage:focus-within{outline:1px solid #d8b579}
+#edge{position:absolute;left:var(--split);height:100%;border-left:2px solid #ffe4a8;pointer-events:none}
+#range{flex:1;min-width:64px;accent-color:#c69852;cursor:ew-resize}
+.controls{margin:15px 0}.controls button{font-size:13px;padding:3px 12px}
+p{margin:12px 0 18px;max-width:58em}
+#map{width:100%;display:block;box-shadow:0 0 0 1px #75674f}
+.legend{justify-content:space-between;margin:12px 0}.legend span:before{content:"";display:inline-block;width:13px;height:9px;background:var(--c);margin-right:6px}
+footer{border:none;border-top:1px solid #4f5749;margin-top:16px;padding:14px 0 0}
+@media(max-width:1080px){.layout{display:block}aside{max-width:600px;margin:auto}nav{padding:14px 0}.title{min-height:60px}}
+@media(max-width:560px){h1{font-size:23px}button{font-size:13px;padding:5px 9px}.legend,footer{font-size:12px}}
+</style>
+<main>
+<header><h1>古槐坡北崖</h1><small>京师 → 通州　·　驿路 32%　／　上北下南</small></header>
+<div class="layout">
+<section>
+<nav><div class="controls" id="views"></div><a id="full" href="ridge-top-after.png">查看新版原图 ↗</a></nav>
+<div id="stage">
+<img id="current" src="ridge-top-after.png" alt="新版岩面">
+<img id="old" src="ridge-top-before.png" alt="调整前的地形">
+<div id="edge"></div><input id="divider" aria-label="在画面上拖动分界线" type="range" min="0" max="100" value="0">
+</div>
+<div class="controls"><button id="before">调整前</button>
+<input id="range" aria-label="左边调整前，右边调整后" type="range" min="0" max="100" value="0">
+<button id="after">调整后</button><button id="half">左右对照</button></div>
+<p id="caption" aria-live="polite"></p>
+<h2>从坡顶到北侧谷地</h2>
+<p>从<strong>起点</strong>沿古槐寺北侧向西走，过了寺院再南下到岔口。顺驿路往京师方向下坡，在<strong>界碑西侧</strong>离开驿路向北走。沿山脚往西绕过山嘴，折向东北，再沿水塘北岸向东走到<strong>终点</strong>。</p>
+</section>
+<aside>
+<div class="title"><h2>西侧绕行</h2><strong id="distance"></strong></div>
+<canvas id="map" width="1152" height="1332" aria-label="西绕界碑、向北绕过山嘴，再沿北侧谷地回到对面的实际寻路路线"></canvas>
+<div class="legend"><span style="--c:#ffbf60">可行路线</span><span style="--c:#744e3f">陡坡禁行</span><span style="--c:#e3d9af">驿路</span><span style="--c:#578888">水域</span></div>
+</aside>
+</div>
+<footer><span id="result"></span><span>七段寻路，途中分次点地。图中仅标出一条走通的路线。</span></footer>
+</main>
+<script src="ridge-route.js"></script>
+<script>
+const el=id=>document.getElementById(id)
+const cases=[
+ ['top','截图位置','坡顶与对面落点相差约 '+survey.drop+' 米。脚下深色岩沿标出无法直下的位置，对面草坡仍能绕行到达。'],
+ ['west','沿崖向西','沿古槐寺北侧向西看，岩层随陡坡起伏。走到寺院西侧，再向南回到驿路。'],
+ ['road','驿路','缓坡的黄土路面保持连贯。两侧露出岩层的位置不能横穿，沿路向西南可退回界碑附近。'],
+ ['base','谷底回望','从对面回望，岩壁从坡脚延伸到崖顶。谷地可以沿山脚通行。']
+]
+function setSplit(value){
+ el('divider').value=el('range').value=value
+ el('stage').style.setProperty('--split',value+'%')
+ el('edge').hidden=+value===0 || +value===100
+ for(const [id,v] of [['before',100],['half',50],['after',0]])el(id).setAttribute('aria-pressed',String(+value===v))
+}
+for(const s of ['divider','range'])el(s).oninput=e=>setSplit(e.target.value)
+el('before').onclick=()=>setSplit(100)
+el('after').onclick=()=>setSplit(0)
+el('half').onclick=()=>setSplit(50)
+for(const [key,text,note] of cases){
+ const button=document.createElement('button')
+ button.textContent=text
+ button.onclick=()=>{
+  for(const b of el('views').children)b.setAttribute('aria-pressed',String(button===b))
+  el('full').href=el('current').src='ridge-'+key+'-after.png'
+  el('old').src='ridge-'+key+'-before.png'
+  el('caption').textContent=note
+ }
+ el('views').append(button)
+}
+el('views').firstElementChild.click()
+setSplit(0)
+el('distance').textContent='约 '+survey.metres+' 米'
+el('result').textContent='实机画面 1360 × 816　·　角色连续走完全程，切换 '+survey.swaps+' 次地图区块'
+const ctx=el('map').getContext('2d'),rows=survey.relief
+ctx.scale(2,2)
+ctx.lineJoin=ctx.lineCap='round'
+const height=(i,j)=>Math.floor(rows[Math.max(0,Math.min(110,j))][Math.max(0,Math.min(95,i))]/4)/4
+for(let j=0;j<111;j++)for(let i=0;i<96;i++){
+ const y=height(i,j),k=rows[j][i]&3
+ const shade=1+.26*Math.tanh((height(i+1,j)+height(i,j+1)-height(i-1,j)-height(i,j-1))*.28)
+ const high=Math.max(0,Math.min(1,y/25))
+ const rgb=k===2?[87,136,136]:k===1?[120,81,63]:[75+94*high,103+37*high,82+9*high]
+ ctx.fillStyle='rgb('+rgb.map(c=>Math.round(c*shade)).join(',')+')'
+ ctx.fillRect(i*6,j*6,6,6)
+}
+const mapPoint=([x,z])=>[(x-40)*3,(z+197)*3]
+function line(pts,color,width){
+ ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath()
+ pts.map(mapPoint).forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y))
+ ctx.stroke()
+}
+for(const road of survey.roads){line(road,'#463c2a',8);line(road,'#e3d9af',5)}
+const path=survey.paths.flat()
+line(path,'#2b251a',10);line(path,'#ffbf60',5)
+for(const leg of survey.paths){
+ const [x,y]=mapPoint(leg.at(-1))
+ ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.fillStyle='#fff3bc';ctx.fill()
+ // Place an arrow in the longest uninterrupted run of this leg.
+ const runs=leg.slice(1).map(([x,z],i)=>[x-leg[i][0],z-leg[i][1]])
+ const lengths=runs.map(d=>Math.hypot(...d))
+ const i=lengths.indexOf(Math.max(...lengths)),[dx,dz]=runs[i]
+ ctx.save()
+ ctx.translate(...mapPoint([leg[i][0]+dx*.53,leg[i][1]+dz*.53]))
+ ctx.rotate(Math.atan2(dz,dx));ctx.beginPath()
+ ctx.moveTo(10,0);ctx.lineTo(-7,-8);ctx.lineTo(-4,0);ctx.lineTo(-7,8);ctx.closePath()
+ ctx.lineWidth=2;ctx.strokeStyle='#2b251a';ctx.stroke();ctx.fillStyle='#ffe194';ctx.fill()
+ ctx.restore()
+}
+function tag(x,z,name,dx,dz,ink){
+ const [a,b]=mapPoint([x,z])
+ ctx.font='bold 18px Microsoft YaHei, sans-serif';ctx.textBaseline='middle';ctx.textAlign='center'
+ if(ink){
+  ctx.beginPath();ctx.arc(a,b,10,0,7);ctx.fillStyle=ink;ctx.fill()
+  ctx.lineWidth=3;ctx.strokeStyle='#fff7dd';ctx.stroke()
+ }
+ let w=ctx.measureText(name).width+18
+ ctx.fillStyle='#13221fee';ctx.fillRect(a+dx-w/2,b+dz-16,w,32)
+ ctx.fillStyle='#fff0cb';ctx.fillText(name,a+dx,b+dz)
+}
+tag(...path[0],'起点',-2,34,'#ce512d')
+tag(...path.at(-1),'终点',0,-33,'#258b83')
+tag(174,-102,'古槐寺',0,0)
+tag(144,-56,'寺前岔口',58,24)
+tag(86,-5,'界碑',-53,0,'#554734')
+tag(65,-136,'西侧山嘴',105,25)
+tag(132,-172,'北侧谷地',0,-33)
+tag(52,-185,'↑ 北',3,0)
+</script>
+</html>

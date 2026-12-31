@@ -1,0 +1,129 @@
+python -m ming.audit_clearance --all
+Openings Counter({'山亭': 891, '柳亭': 548, '牌坊': 454, '驿亭': 349}) failed 0 []
+473 towns, 6484 lanes checked in both directions
+
+python -m ming.verify
+467 mainland road nodes, 6 offshore locations Counter({'支道': 374, '驿路': 175})
+North bridge detour 74.7 vs 42 direct
+Old straight line cut by 19 steep cells. Overlap passed.
+10 Recast scenes passed 7.4 s
+spawn at (11632.0, 0.0, -26044.0)
+京师 east hall clear both ways, click lengths [9.74, 9.8, 3.61, 11.0, 11.0]
+['京师', '朝阳门外', '八里庄', '通惠河西岸', '通州'] length 762.0 highest 11.0 patches 30 ticks 2420
+['通州', '通惠河西岸', '南堤纤道', '芦湾旧埠', '南堤纤道', '八里庄', '古槐坡', '古槐寺', '古槐坡', '朝阳门外', '京师'] length 967.9 highest 22.0 patches 36 ticks 3068
+京师 full patrol, two interior stairs, 19 patches passed
+Driver over and under: ['palace', 'wall', 'stockade', 'cliff', 'pass', 'gallery', 'junction']
+Driver traversal, streaming, read-only atlas passed
+
+python -m ming.verify --all
+467 mainland road nodes, 6 offshore locations Counter({'支道': 374, '驿路': 175})
+North bridge detour 74.7 vs 42 direct
+Old straight line cut by 19 steep cells. Overlap passed.
+473 Recast scenes passed 84.9 s
+spawn at (11632.0, 0.0, -26044.0)
+['京师', '朝阳门外', '八里庄', '通惠河西岸', '通州'] length 762.0 highest 11.0 patches 30 ticks 2420
+['通州', '通惠河西岸', '南堤纤道', '芦湾旧埠', '南堤纤道', '八里庄', '古槐坡', '古槐寺', '古槐坡', '朝阳门外', '京师'] length 967.9 highest 22.0 patches 36 ticks 3068
+京师 full patrol, two interior stairs, 19 patches passed
+Driver over and under: ['palace', 'wall', 'stockade', 'cliff', 'pass', 'gallery', 'junction']
+Driver traversal, streaming, read-only atlas passed
+
+python -m ming.audit_wild
+548 main routes, 5776 branches, 32163 legs, 1341343 samples
+Counter() []
+
+python -m ming.check_qianshan
+69 landmarks, main road zones Counter({'后金': 19})
+Town centres and walls passed ['海州卫', '析木城', '岫岩', '凤凰城'] field crossings passed ['马风运石廊', '龙凤悬栈', '分水岭关', '桦谷排木廊', '岫东石券', '哨河望水楼', '鸡冠岩栈', '西垒瓮门']
+Overlapping terrain, water and collision checks passed
+马风运石廊 后金 both approaches passed
+龙凤悬栈 后金 both approaches passed
+分水岭关 后金 both approaches passed
+桦谷排木廊 后金 both approaches passed
+岫东石券 后金 both approaches passed
+哨河望水楼 后金 both approaches passed
+鸡冠岩栈 后金 both approaches passed
+西垒瓮门 后金 both approaches passed
+209 placements passed
+254 markers, 27 mesh types, 53 yards passed
+Divide 20.94 five fords [(1039, 1057), (1080, 1110), (1145, 1163), (1220, 1233), (1294, 1312)]
+桦谷集材坪 passed both ways across nine patch centres
+spawn at (26937.2, 4.9, -28605.6)
+(('海州卫', '析木城'), (177, -48)) single-goal detour 83.97 direct 72.0 lateral 16.5
+spawn at (27562.1, 6.8, -27867.0)
+(('析木城', '岫岩'), (570, -61)) single-goal detour 77.66 direct 72.0 lateral 12.19
+spawn at (29185.6, 6.7, -27484.6)
+(('岫岩', '凤凰城'), (1222, -50)) single-goal detour 89.43 direct 72.0 lateral 21.57
+spawn at (29664.4, 2.0, -27427.5)
+(('岫岩', '凤凰城'), (1674, 111)) single-goal detour 114.09 direct 58.0 lateral 40.41
+
+python -m ming.check_layers --all
+428 layered crossings passed Counter({'cliff': 247, 'pass': 45, 'gallery': 41, 'junction': 40, 'wall': 36, 'stockade': 17, 'palace': 2}) failures 0
+
+python -m ming.check_xifeng
+44 landmarks, main road zones Counter({'明军': 11})
+Town centres and walls passed ['喜峰口', '永平府', '滦州'] field crossings passed ['漆河堰廊', '喜峰券关', '鹰嘴栈', '三屯营门', '运石飞梁']
+Overlapping terrain, water and collision checks passed
+喜峰券关 明军 both approaches passed
+鹰嘴栈 明军 both approaches passed
+三屯营门 明军 both approaches passed
+运石飞梁 明军 both approaches passed
+漆河堰廊 明军 both approaches passed
+189 yard buildings passed
+207 markers, 17 new meshes, 44 yards passed
+石梯子渡 both banks and three loading centres passed
+spawn at (16323.1, 8.3, -27459.4)
+('喜峰口', '永平府') single-goal detour 114.35 direct 94.0
+spawn at (16843.4, 7.1, -26618.3)
+('喜峰口', '永平府') single-goal detour 130.35 direct 106.0
+spawn at (16905.9, 3.5, -26508.1)
+('喜峰口', '永平府') single-goal detour 115.94 direct 92.0
+spawn at (17635.7, 7.0, -25707.7)
+('永平府', '滦州') single-goal detour 119.3 direct 86.0
+spawn at (17416.8, 4.8, -25656.1)
+('永平府', '滦州') single-goal detour 110.37 direct 84.0
+
+python -m unittest ming.test_clearance ming.test_stream ming.test_paint test_click_paths
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 15.446s
+
+OK
+[level] 92 terrain cells skipped by SlopeImpassable, 39240 triangles total
+
+python -m ming.check_stream
+spawn at (11720.0, 3.0, -26046.0)
+turn cadence      n= 120 median=16.60 p95=17.50 p99=17.74 max=18.41 ms >25ms=0
+turn stream       n= 120 median= 0.01 p95= 0.01 p99= 0.05 max= 0.05 ms >25ms=0
+walk cadence      n= 996 median=16.63 p95=17.40 p99=19.33 max=21.57 ms >25ms=0
+walk stream       n= 996 median= 0.12 p95= 0.23 p99= 2.63 max= 5.99 ms >25ms=0
+all moving        n=1133 median=16.64 p95=17.48 p99=19.34 max=21.57 ms >25ms=0
+building cadence  n= 130 median=16.64 p95=17.69 p99=18.80 max=20.12 ms >25ms=0
+building stream   n= 130 median= 0.12 p95= 0.22 p99= 2.44 max= 3.46 ms >25ms=0
+swapping cadence  n=   7 median=18.06 p95=19.39 p99=19.39 max=19.39 ms >25ms=0
+swapping stream   n=   7 median= 1.47 p95= 2.93 p99= 2.93 max= 2.93 ms >25ms=0
+
+python -m ming.capture 京师殿阶夹道 京师殿东 通惠河牌坊 岗南驿路 古槐寺 苏州府 沈阳 宁远南城内 柳下渔村 京师城外环道 京师东门外 京师登城阶 南京 喜峰券关近景 分水岭关近景 鸡冠岩栈近景
+京师殿阶夹道
+京师殿东
+通惠河牌坊
+岗南驿路
+古槐寺
+苏州府
+沈阳
+宁远南城内
+柳下渔村
+京师城外环道
+京师东门外
+京师登城阶
+南京
+喜峰券关近景
+分水岭关近景
+鸡冠岩栈近景
+
+python -m ming.capture 南京 京师 京师殿阶夹道 京师殿东 京师东门外 京师登城阶
+南京
+京师
+京师殿阶夹道
+京师殿东
+京师东门外
+京师登城阶

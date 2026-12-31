@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>城镇铺地 · 石板断面与高度</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111918;color:#efe8d7;font:15px/1.5 "Microsoft YaHei",sans-serif}
+main{max-width:1416px;margin:auto;padding:16px 24px}
+header,nav,footer,aside{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,footer,aside{justify-content:space-between}
+h1{margin:0;font:600 clamp(21px,2.1vw,27px) SimSun,serif;letter-spacing:.1em}
+header{padding-bottom:11px;margin-bottom:12px;border-bottom:1px solid #485248}
+nav{margin:8px 0}
+button{padding:4px 13px;font:inherit;cursor:pointer;color:#eee9db;background:#1f302b;border:1px solid #46554f;border-radius:2px}
+button:hover,button:focus-visible{border-color:#e5c185}
+button[aria-pressed=true]{background:#e5c185;border-color:#e5c185;color:#111918}
+strong{letter-spacing:.08em;font-weight:500;color:#e5c185;margin-right:5px}
+aside,footer,small{font-size:14px;color:#bdc6bd}
+aside,footer{margin:10px 0}
+a{color:#e7c58a;text-underline-offset:3px}
+figure{position:relative;aspect-ratio:5/3;margin:0;--x:46%;isolation:isolate;background:#0b1210}
+img{position:absolute;width:100%;height:100%;inset:0}
+#prior{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+#divider{position:absolute;inset:0;pointer-events:none}
+#divider::after{content:"";position:absolute;left:var(--x);height:100%;border-left:2px solid #f4d79c}
+#divider b{position:absolute;top:50%;left:var(--x);transform:translate(-50%,-50%);background:#f4d79c;color:#14221d;text-align:center;width:34px;line-height:34px;border-radius:50%;z-index:1}
+#divider span{position:absolute;bottom:12px;padding:5px 14px;background:#111918dd}
+#divider span:first-child{left:12px}#divider span:last-child{right:12px}
+input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y;margin:0}
+figure:focus-within{outline:2px solid #f4d79c}
+@media(max-width:760px){main{padding:10px 12px}nav{gap:5px}button{padding:4px 8px}button,strong,small,aside,footer{font-size:13px}#divider span{bottom:5px;font-size:12px}#divider b{width:25px;line-height:25px}}
+</style>
+<main>
+<header><h1>城镇铺地 · 石板断面与高度</h1><small>大明舆图　D3D11　1360 × 816</small></header>
+<nav aria-label="同机位对照">
+<strong>近景</strong>
+<button data-view="breach">义州</button><button data-view="rim">右屯</button><button data-view="slate">京师</button>
+<strong>低机位</strong>
+<button data-view="glance">义州</button><button data-view="road">右屯</button><button data-view="street">京师</button>
+<strong>游戏视角</strong>
+<button data-view="ruin">义州</button><button data-view="ashen">右屯</button><button data-view="court">京师</button>
+</nav>
+<nav aria-label="义州近景的渲染通道">
+<strong>义州近景分解</strong>
+<button data-view="final">成图</button><button data-view="depth">高度</button>
+<button data-view="normal">法线</button><button data-view="ambient">环境遮挡</button>
+</nav>
+<aside><span id="note" aria-live="polite"></span><div><a id="old" href="paving-breach-before.png">改前原图</a>　<a id="link" href="paving-breach-after.png">改后原图</a></div></aside>
+<figure>
+<img id="now" src="paving-breach-after.png" alt="义州铺地改后">
+<img id="prior" src="paving-breach-before.png" alt="义州铺地改前">
+<div id="divider"><span>改前</span><b>↔</b><span>改后</span></div>
+<input type="range" min="0" max="100" value="46" aria-label="改前画面占比">
+</figure>
+<footer><span id="help"></span><a href="field-compare.html">回看上一版野外地表与战损</a></footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id)
+const slider=document.querySelector('input')
+const buttons=[...document.querySelectorAll('[data-view]')]
+const notes={
+  breach:'义州近景　沿中央裂口观察砖沿、下沉的碎块和坑底。',
+  rim:'右屯近景　观察不同高度的残砖和铺装间裸露的垫层。',
+  slate:'京师近景　完整铺地仅保留轻微崩边和裂纹。',
+  glance:'义州低机位　近处的砖沿会遮住一部分坑底。',
+  road:'右屯低机位　观察受损街口向完整路面过渡的区域。',
+  street:'京师低机位　观察砖缝在斜光下的起伏。',
+  ruin:'义州游戏视角　破损沿边市与街口分布。',
+  ashen:'右屯游戏视角　观察两处仓房之间的街道。',
+  court:'京师游戏视角　检查远处铺装的连贯性。',
+  final:'义州近景　客户端最终光照和材质效果。',
+  depth:'义州高度　仅看铺地部分，白色接近砖面，越暗的位置越深。',
+  normal:'义州法线　颜色变化显示断面、裂纹和碎块的朝向。',
+  ambient:'义州环境遮挡　暗部表示砖缝和凹坑受到的环境光较少。'
+}
+slider.oninput=()=>document.querySelector('figure').style.setProperty('--x',slider.value+'%')
+function show(button){
+  const id=button.dataset.view
+  const compare=!['final','depth','normal','ambient'].includes(id)
+  const path='paving-'+(id==='final'?'breach':id)
+  for(const b of buttons)b.setAttribute('aria-pressed',String(b===button))
+  for(const el of [byId('prior'),byId('divider'),byId('old'),slider])el.hidden=!compare
+  if(compare)byId('old').href=byId('prior').src=path+'-before.png'
+  byId('now').src=byId('link').href=path+'-after.png'
+  byId('now').alt=notes[id]
+  byId('prior').alt=notes[id].split('　')[0]+'改前'
+  byId('link').textContent=compare?'改后原图':'查看原图'
+  byId('note').textContent=notes[id]
+  byId('help').textContent=compare?'拖动分界线或用方向键比较。':'选择上方机位可返回改前与改后对照。'
+}
+for(const b of buttons)b.onclick=()=>show(b)
+show(buttons.find(b=>'#'+b.dataset.view===location.hash)||buttons[0])
+</script>
+</html>

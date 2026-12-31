@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>靠泊核查 · 苏州府与全图各埠</title>
+<style>
+*{box-sizing:border-box}body{background:#101f22;color:#d7ded2;margin:0;font-family:"Microsoft YaHei",sans-serif;line-height:1.6}
+main{width:min(1440px,96%);margin:auto;padding:26px 0 80px}
+h1{font-size:26px;margin:6px 0 8px;color:#f2dfba}p{margin:7px 0 19px;color:#acd0c8}
+header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+a{color:#ffcd80}img{width:min(100%,1120px);display:block;margin:auto}details{margin:18px 0;background:#142729}
+summary{cursor:pointer;padding:12px 16px;color:#f2dfba}
+input,select{background:#1d3537;border:1px solid #496762;color:#e9e3cf;padding:9px 14px;border-radius:4px;font:inherit}
+input{max-width:100%;min-width:270px}input::placeholder{color:#9cc2bc}
+article{overflow:auto;max-height:73vh;margin-top:16px}
+table{font-size:14px;text-align:right;border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:10px;border-bottom:1px solid #305051}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;color:#f2dfba;background:#234142}tr:nth-child(even){background:#162b2e}tr:hover{background:#2b4c4e}
+output{color:#ffcd80}footer{padding-top:12px;color:#9cc2bc;font-size:14px}
+</style>
+<main>
+<header><h1>各埠靠泊核查</h1><a href="pilotage.json">查看原始记录</a></header>
+<p>一行对应一次静态进港检查。苏州府每个泊位分别验南、北水门。外水锚位只验一船长的局部进退，单独列出。</p>
+<details open><summary>苏州府 · 查看或收起转弯图</summary><img src="pilot-turn.png" alt="苏州府两条北门航线的平面转弯范围"></details>
+<nav>
+<input type="search" placeholder="查地点、船型或水系" aria-label="按地点船型或水系查找">
+<select aria-label="检查范围"><option value="berth">从外水到泊位</option><option value="anchor">外水锚位</option><option value="">全部记录</option></select>
+<select aria-label="排序"><option value="-1">苏州置顶</option><option value="9">按余高从小到大</option><option value="10">按余深从小到大</option><option value="8">按半径从小到大</option><option value="11">按离岸距离从小到大</option></select>
+<output></output>
+</nav>
+<article>
+<table>
+<thead><tr><th>地点</th><th>位</th><th>船型</th><th>来向</th><th>进港</th><th>长 × 宽</th><th>吃水</th><th>水上高</th><th>最小半径</th><th>最小余高</th><th>最小余深</th><th>离栈台</th><th>航程</th></tr></thead>
+<tbody><tr data-kind="berth"><td>苏州府</td><td>1</td><td>篷舟</td><td>北水门</td><td>顺进</td><td>8.042 × 2.666</td><td>0.585</td><td>2.174</td><td>8.25</td><td>1.186</td><td>1.053</td><td>0.447</td><td>180.862</td></tr>
+<tr data-kind="berth"><td>苏州府</td><td>1</td><td>篷舟</td><td>南水门</td><td>倒拖</td><td>8.042 × 2.666</td><td>0.585</td><td>2.174</td><td>8.25</td><td>3.405</td><td>1.125</td><td>0.447</td><td>66.504</td></tr>
+<tr data-kind="berth"><td>苏州府</td><td>2</td><td>划艇</td><td>北水门</td><td>顺进</td><td>8.042 × 2.666</td><td>0.585</td><td>1.835</td><td>8.25</td><td>1.525</td><td>1.053</td><td>0.527</td><td>196.299</td></tr>
+<tr data-kind="berth"><td>苏州府</td><td>2</td><td>划艇</td><td>南水门</td><td>倒拖</td><td>8.042 × 2.666</td><td>0.585</td><td>1.835</td><td>8.25</td><td>3.981</td><td>1.125</td><td>0.527</td><td>47.483</td></tr>
+<tr data-kind="berth"><td>万州</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.67</td><td>0.54</td><td>112.796</td></tr>
+<tr data-kind="berth"><td>万州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.66</td><td>0.54</td><td>95.791</td></tr>
+<tr data-kind="berth"><td>上海</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.867</td><td>0.54</td><td>245.775</td></tr>
+<tr data-kind="berth"><td>上海</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>247.956</td></tr>
+<tr data-kind="berth"><td>上海</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>224.875</td></tr>
+<tr data-kind="berth"><td>东昌府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>155.3</td></tr>
+<tr data-kind="berth"><td>东昌府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>138.321</td></tr>
+<tr data-kind="berth"><td>东江芦营</td><td>1</td><td>划艇</td><td>叆河西汊</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.131</td><td>—</td><td>2.412</td><td>1.03</td><td>0.405</td><td>75.779</td></tr>
+<tr data-kind="berth"><td>临江府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>233.542</td></tr>
+<tr data-kind="berth"><td>临江府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>216.562</td></tr>
+<tr data-kind="berth"><td>临清州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>66.921</td></tr>
+<tr data-kind="berth"><td>临清州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>49.942</td></tr>
+<tr data-kind="berth"><td>九江府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>81.662</td></tr>
+<tr data-kind="berth"><td>九江府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>64.682</td></tr>
+<tr data-kind="berth"><td>伏舟湾</td><td>1</td><td>划艇</td><td>鸭绿江</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.131</td><td>—</td><td>—</td><td>1.92</td><td>0.405</td><td>27.485</td></tr>
+<tr data-kind="berth"><td>保德州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>157.084</td></tr>
+<tr data-kind="berth"><td>保德州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>140.105</td></tr>
+<tr data-kind="berth"><td>儋州</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.876</td><td>0.54</td><td>180.283</td></tr>
+<tr data-kind="berth"><td>儋州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.866</td><td>0.54</td><td>163.277</td></tr>
+<tr data-kind="berth"><td>全州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.536</td><td>0.54</td><td>118.207</td></tr>
+<tr data-kind="berth"><td>全州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.576</td><td>0.54</td><td>101.228</td></tr>
+<tr data-kind="berth"><td>兴化府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>0.53</td><td>0.783</td><td>0.54</td><td>265.438</td></tr>
+<tr data-kind="berth"><td>兴化府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>267.584</td></tr>
+<tr data-kind="berth"><td>兴化府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.018</td><td>0.54</td><td>244.502</td></tr>
+<tr data-kind="berth"><td>兴安州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>72.961</td></tr>
+<tr data-kind="berth"><td>兴安州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>55.981</td></tr>
+<tr data-kind="berth"><td>南宁府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.862</td><td>0.54</td><td>88.841</td></tr>
+<tr data-kind="berth"><td>南宁府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.902</td><td>0.54</td><td>71.861</td></tr>
+<tr data-kind="berth"><td>南昌府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>169.452</td></tr>
+<tr data-kind="berth"><td>南昌府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>152.472</td></tr>
+<tr data-kind="berth"><td>厦门</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>0.53</td><td>0.92</td><td>0.54</td><td>273.221</td></tr>
+<tr data-kind="berth"><td>厦门</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>275.368</td></tr>
+<tr data-kind="berth"><td>厦门</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>252.286</td></tr>
+<tr data-kind="berth"><td>叙州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>62.578</td></tr>
+<tr data-kind="berth"><td>叙州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>45.598</td></tr>
+<tr data-kind="berth"><td>台州府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>0.53</td><td>0.935</td><td>0.54</td><td>345.074</td></tr>
+<tr data-kind="berth"><td>台州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>347.22</td></tr>
+<tr data-kind="berth"><td>台州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>324.139</td></tr>
+<tr data-kind="berth"><td>合州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.791</td><td>0.661</td><td>0.54</td><td>167.176</td></tr>
+<tr data-kind="berth"><td>合州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.908</td><td>0.701</td><td>0.54</td><td>150.196</td></tr>
+<tr data-kind="berth"><td>吉安府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>193.15</td></tr>
+<tr data-kind="berth"><td>吉安府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>176.171</td></tr>
+<tr data-kind="berth"><td>嘉定州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>117.852</td></tr>
+<tr data-kind="berth"><td>嘉定州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>100.873</td></tr>
+<tr data-kind="berth"><td>均州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>102.981</td></tr>
+<tr data-kind="berth"><td>均州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>86.001</td></tr>
+<tr data-kind="berth"><td>夔州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>73.161</td></tr>
+<tr data-kind="berth"><td>夔州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>56.182</td></tr>
+<tr data-kind="berth"><td>夜渡粮滩</td><td>1</td><td>划艇</td><td>鸭绿江</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.131</td><td>—</td><td>—</td><td>1.03</td><td>0.405</td><td>43.488</td></tr>
+<tr data-kind="berth"><td>天津卫</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>3.148</td><td>0.885</td><td>0.54</td><td>66.893</td></tr>
+<tr data-kind="berth"><td>太平府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.478</td></tr>
+<tr data-kind="berth"><td>太平府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.498</td></tr>
+<tr data-kind="berth"><td>夷陵州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>158.596</td></tr>
+<tr data-kind="berth"><td>夷陵州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>141.617</td></tr>
+<tr data-kind="berth"><td>奉议州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.396</td></tr>
+<tr data-kind="berth"><td>奉议州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.417</td></tr>
+<tr data-kind="berth"><td>宁波府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>213.279</td></tr>
+<tr data-kind="berth"><td>宁波府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>215.46</td></tr>
+<tr data-kind="berth"><td>宁波府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>192.379</td></tr>
+<tr data-kind="berth"><td>宁海州</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>0.53</td><td>0.935</td><td>0.54</td><td>254.843</td></tr>
+<tr data-kind="berth"><td>宁海州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>256.989</td></tr>
+<tr data-kind="berth"><td>宁海州</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>233.908</td></tr>
+<tr data-kind="berth"><td>安庆府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.413</td></tr>
+<tr data-kind="berth"><td>安庆府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.434</td></tr>
+<tr data-kind="berth"><td>岳州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>62.738</td></tr>
+<tr data-kind="berth"><td>岳州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>45.759</td></tr>
+<tr data-kind="berth"><td>师宗州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>225.984</td></tr>
+<tr data-kind="berth"><td>师宗州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>209.005</td></tr>
+<tr data-kind="berth"><td>常德府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.612</td><td>0.54</td><td>66.806</td></tr>
+<tr data-kind="berth"><td>常德府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.924</td><td>0.54</td><td>49.827</td></tr>
+<tr data-kind="berth"><td>平乐府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>177.687</td></tr>
+<tr data-kind="berth"><td>平乐府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>160.708</td></tr>
+<tr data-kind="berth"><td>广宁河埠</td><td>1</td><td>篷舟</td><td>盘岭溪</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.524</td><td>14</td><td>0.836</td><td>0.98</td><td>0.405</td><td>466.077</td></tr>
+<tr data-kind="berth"><td>广州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>164.252</td></tr>
+<tr data-kind="berth"><td>广州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>166.434</td></tr>
+<tr data-kind="berth"><td>广州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>143.352</td></tr>
+<tr data-kind="berth"><td>廉州府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.935</td><td>0.54</td><td>150.22</td></tr>
+<tr data-kind="berth"><td>廉州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>152.367</td></tr>
+<tr data-kind="berth"><td>廉州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>129.285</td></tr>
+<tr data-kind="berth"><td>归州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>186.064</td></tr>
+<tr data-kind="berth"><td>归州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>169.085</td></tr>
+<tr data-kind="berth"><td>归德府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>104.528</td></tr>
+<tr data-kind="berth"><td>归德府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>87.549</td></tr>
+<tr data-kind="berth"><td>徐州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>92.721</td></tr>
+<tr data-kind="berth"><td>徐州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>75.742</td></tr>
+<tr data-kind="berth"><td>德州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>67.035</td></tr>
+<tr data-kind="berth"><td>德州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>50.055</td></tr>
+<tr data-kind="berth"><td>德庆州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>576.314</td></tr>
+<tr data-kind="berth"><td>德庆州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>559.335</td></tr>
+<tr data-kind="berth"><td>忠州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.677</td></tr>
+<tr data-kind="berth"><td>忠州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.697</td></tr>
+<tr data-kind="berth"><td>思南府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.644</td><td>0.54</td><td>206.109</td></tr>
+<tr data-kind="berth"><td>思南府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.888</td><td>0.54</td><td>189.13</td></tr>
+<tr data-kind="berth"><td>思州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.615</td></tr>
+<tr data-kind="berth"><td>思州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.635</td></tr>
+<tr data-kind="berth"><td>思恩府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>1089.281</td></tr>
+<tr data-kind="berth"><td>思恩府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>1072.301</td></tr>
+<tr data-kind="berth"><td>惠州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>72.393</td></tr>
+<tr data-kind="berth"><td>惠州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>55.413</td></tr>
+<tr data-kind="berth"><td>承天府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>177.901</td></tr>
+<tr data-kind="berth"><td>承天府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>160.922</td></tr>
+<tr data-kind="berth"><td>折柳旧汊</td><td>1</td><td>篷舟</td><td>三岔河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.524</td><td>—</td><td>—</td><td>1.03</td><td>0.405</td><td>11.41</td></tr>
+<tr data-kind="berth"><td>旅顺口</td><td>1</td><td>军船</td><td>近海</td><td>顺进</td><td>23.798 × 7.01</td><td>1.63</td><td>18.843</td><td>—</td><td>—</td><td>2.37</td><td>0.635</td><td>85</td></tr>
+<tr data-kind="berth"><td>月港</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.848</td><td>0.54</td><td>273.7</td></tr>
+<tr data-kind="berth"><td>月港</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>275.881</td></tr>
+<tr data-kind="berth"><td>月港</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>252.8</td></tr>
+<tr data-kind="berth"><td>柳州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>172.881</td></tr>
+<tr data-kind="berth"><td>柳州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>155.902</td></tr>
+<tr data-kind="berth"><td>桂归德州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>221.49</td></tr>
+<tr data-kind="berth"><td>桂归德州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>204.511</td></tr>
+<tr data-kind="berth"><td>桂林府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>8.301 × 2.752</td><td>0.605</td><td>1.893</td><td>11.6</td><td>—</td><td>0.729</td><td>0.54</td><td>152.778</td></tr>
+<tr data-kind="berth"><td>梧州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>106.835</td></tr>
+<tr data-kind="berth"><td>梧州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>89.856</td></tr>
+<tr data-kind="berth"><td>横州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>115.432</td></tr>
+<tr data-kind="berth"><td>横州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>98.452</td></tr>
+<tr data-kind="berth"><td>武昌府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>174.092</td></tr>
+<tr data-kind="berth"><td>武昌府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>157.113</td></tr>
+<tr data-kind="berth"><td>永州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.651</td><td>0.54</td><td>63.323</td></tr>
+<tr data-kind="berth"><td>永州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.779</td><td>0.54</td><td>46.344</td></tr>
+<tr data-kind="berth"><td>汉阳府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>159.189</td></tr>
+<tr data-kind="berth"><td>汉阳府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>142.21</td></tr>
+<tr data-kind="berth"><td>池州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>214.148</td></tr>
+<tr data-kind="berth"><td>池州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>197.169</td></tr>
+<tr data-kind="berth"><td>沔阳州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>109.821</td></tr>
+<tr data-kind="berth"><td>沔阳州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>92.841</td></tr>
+<tr data-kind="berth"><td>泉州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.733</td><td>0.54</td><td>265.402</td></tr>
+<tr data-kind="berth"><td>泉州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>267.584</td></tr>
+<tr data-kind="berth"><td>泉州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.018</td><td>0.54</td><td>244.502</td></tr>
+<tr data-kind="berth"><td>泗州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>122.784</td></tr>
+<tr data-kind="berth"><td>泗州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>105.805</td></tr>
+<tr data-kind="berth"><td>泸州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>66.369</td></tr>
+<tr data-kind="berth"><td>泸州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>49.389</td></tr>
+<tr data-kind="berth"><td>济宁州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>179.722</td></tr>
+<tr data-kind="berth"><td>济宁州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>162.742</td></tr>
+<tr data-kind="berth"><td>浑河南渡</td><td>1</td><td>篷舟</td><td>浑河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.524</td><td>14</td><td>0.836</td><td>1.011</td><td>0.405</td><td>294.617</td></tr>
+<tr data-kind="berth"><td>浔州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>66.491</td></tr>
+<tr data-kind="berth"><td>浔州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>49.512</td></tr>
+<tr data-kind="berth"><td>涪州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>66.456</td></tr>
+<tr data-kind="berth"><td>涪州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>49.476</td></tr>
+<tr data-kind="berth"><td>淮安府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>103.788</td></tr>
+<tr data-kind="berth"><td>淮安府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>86.809</td></tr>
+<tr data-kind="berth"><td>温州府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.935</td><td>0.54</td><td>312.079</td></tr>
+<tr data-kind="berth"><td>温州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>314.226</td></tr>
+<tr data-kind="berth"><td>温州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>291.144</td></tr>
+<tr data-kind="berth"><td>漳州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.876</td><td>0.54</td><td>112.839</td></tr>
+<tr data-kind="berth"><td>漳州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>115.02</td></tr>
+<tr data-kind="berth"><td>漳州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>91.939</td></tr>
+<tr data-kind="berth"><td>潮州府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>0.53</td><td>0.935</td><td>0.54</td><td>246.243</td></tr>
+<tr data-kind="berth"><td>潮州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>248.389</td></tr>
+<tr data-kind="berth"><td>潮州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>225.308</td></tr>
+<tr data-kind="berth"><td>潼关</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>77.893</td></tr>
+<tr data-kind="berth"><td>澳门</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>341.066</td></tr>
+<tr data-kind="berth"><td>澳门</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>343.247</td></tr>
+<tr data-kind="berth"><td>澳门</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>320.166</td></tr>
+<tr data-kind="berth"><td>牛庄南埠</td><td>1</td><td>篷舟</td><td>海城河下湾</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.524</td><td>—</td><td>0.836</td><td>0.576</td><td>0.405</td><td>136.998</td></tr>
+<tr data-kind="berth"><td>牛庄西埠</td><td>1</td><td>篷舟</td><td>牛庄支河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.524</td><td>—</td><td>0.836</td><td>1.03</td><td>0.405</td><td>130.072</td></tr>
+<tr data-kind="berth"><td>琼州府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.928</td><td>0.54</td><td>169.973</td></tr>
+<tr data-kind="berth"><td>琼州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.918</td><td>0.54</td><td>152.968</td></tr>
+<tr data-kind="berth"><td>田州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>66.418</td></tr>
+<tr data-kind="berth"><td>田州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>49.439</td></tr>
+<tr data-kind="berth"><td>登州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>253.243</td></tr>
+<tr data-kind="berth"><td>登州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>255.425</td></tr>
+<tr data-kind="berth"><td>登州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>232.343</td></tr>
+<tr data-kind="berth"><td>皮岛</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>2.488</td><td>0.885</td><td>0.54</td><td>183.325</td></tr>
+<tr data-kind="berth"><td>皮岛</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>3.214</td><td>1.135</td><td>0.54</td><td>185.507</td></tr>
+<tr data-kind="berth"><td>石梯子渡</td><td>1</td><td>驳船</td><td>滦河上游</td><td>顺进</td><td>16.08 × 5.3</td><td>0.55</td><td>5.45</td><td>—</td><td>—</td><td>1.979</td><td>0.48</td><td>58.5</td></tr>
+<tr data-kind="berth"><td>石梯子渡</td><td>2</td><td>驳船</td><td>滦河上游</td><td>顺进</td><td>16.08 × 5.3</td><td>0.55</td><td>5.45</td><td>—</td><td>—</td><td>1.837</td><td>0.48</td><td>58.5</td></tr>
+<tr data-kind="berth"><td>福宁州</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>0.53</td><td>0.935</td><td>0.54</td><td>288.885</td></tr>
+<tr data-kind="berth"><td>福宁州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>1.554</td><td>1.135</td><td>0.54</td><td>291.031</td></tr>
+<tr data-kind="berth"><td>福宁州</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>0.841</td><td>1.025</td><td>0.54</td><td>267.949</td></tr>
+<tr data-kind="berth"><td>福州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>69.365</td></tr>
+<tr data-kind="berth"><td>福州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>71.547</td></tr>
+<tr data-kind="berth"><td>福州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>48.466</td></tr>
+<tr data-kind="berth"><td>肇庆府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>72.402</td></tr>
+<tr data-kind="berth"><td>肇庆府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>55.423</td></tr>
+<tr data-kind="berth"><td>胶州</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>292.329</td></tr>
+<tr data-kind="berth"><td>胶州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>294.476</td></tr>
+<tr data-kind="berth"><td>胶州</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>271.394</td></tr>
+<tr data-kind="berth"><td>芦根浅泊</td><td>1</td><td>篷舟</td><td>盘岭溪</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.524</td><td>14</td><td>4.938</td><td>1.021</td><td>0.405</td><td>859.486</td></tr>
+<tr data-kind="berth"><td>芦湾旧埠</td><td>1</td><td>粮船</td><td>双木桥</td><td>顺进</td><td>14 × 3.9</td><td>0.41</td><td>2.16</td><td>14.45</td><td>0.47</td><td>0.415</td><td>0.53</td><td>183.488</td></tr>
+<tr data-kind="berth"><td>荆州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.88</td><td>0.54</td><td>150.017</td></tr>
+<tr data-kind="berth"><td>荆州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>133.038</td></tr>
+<tr data-kind="berth"><td>莱州府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.895</td><td>0.54</td><td>149.848</td></tr>
+<tr data-kind="berth"><td>莱州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>151.994</td></tr>
+<tr data-kind="berth"><td>莱州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>128.913</td></tr>
+<tr data-kind="berth"><td>葭州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.897</td></tr>
+<tr data-kind="berth"><td>葭州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.918</td></tr>
+<tr data-kind="berth"><td>蒲州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>121.526</td></tr>
+<tr data-kind="berth"><td>蒲州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>104.547</td></tr>
+<tr data-kind="berth"><td>蕲州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>137.128</td></tr>
+<tr data-kind="berth"><td>蕲州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>120.149</td></tr>
+<tr data-kind="berth"><td>衡州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>173.703</td></tr>
+<tr data-kind="berth"><td>衡州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>156.724</td></tr>
+<tr data-kind="berth"><td>衢州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.864</td><td>0.54</td><td>286.166</td></tr>
+<tr data-kind="berth"><td>衢州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>269.186</td></tr>
+<tr data-kind="berth"><td>襄阳府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>177.901</td></tr>
+<tr data-kind="berth"><td>襄阳府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>160.922</td></tr>
+<tr data-kind="berth"><td>西湾船市</td><td>1</td><td>篷舟</td><td>辽河渡面</td><td>顺进</td><td>9.339 × 3.096</td><td>0.68</td><td>2.524</td><td>14</td><td>—</td><td>1.03</td><td>0.405</td><td>149.894</td></tr>
+<tr data-kind="berth"><td>觉华岛</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>2.488</td><td>0.885</td><td>0.54</td><td>201.629</td></tr>
+<tr data-kind="berth"><td>象州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.88</td><td>0.54</td><td>66.554</td></tr>
+<tr data-kind="berth"><td>象州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.92</td><td>0.54</td><td>49.575</td></tr>
+<tr data-kind="berth"><td>赣州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>213.426</td></tr>
+<tr data-kind="berth"><td>赣州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>196.446</td></tr>
+<tr data-kind="berth"><td>通州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.884</td><td>0.54</td><td>147.623</td></tr>
+<tr data-kind="berth"><td>通州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.924</td><td>0.54</td><td>130.644</td></tr>
+<tr data-kind="berth"><td>邳州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>154.278</td></tr>
+<tr data-kind="berth"><td>邳州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>137.298</td></tr>
+<tr data-kind="berth"><td>重庆府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.674</td><td>0.54</td><td>63.103</td></tr>
+<tr data-kind="berth"><td>重庆府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.714</td><td>0.54</td><td>46.124</td></tr>
+<tr data-kind="berth"><td>钦州</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.935</td><td>0.54</td><td>241.084</td></tr>
+<tr data-kind="berth"><td>钦州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>243.23</td></tr>
+<tr data-kind="berth"><td>钦州</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>220.149</td></tr>
+<tr data-kind="berth"><td>铜仁府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.814</td><td>0.873</td><td>0.54</td><td>75.429</td></tr>
+<tr data-kind="berth"><td>铜仁府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.93</td><td>0.913</td><td>0.54</td><td>58.449</td></tr>
+<tr data-kind="berth"><td>镇江堡</td><td>1</td><td>篷舟</td><td>鸭绿江</td><td>倒拖</td><td>11.836 × 3.561</td><td>0.47</td><td>3.004</td><td>—</td><td>—</td><td>0.536</td><td>0.5</td><td>56</td></tr>
+<tr data-kind="berth"><td>镇江府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.713</td></tr>
+<tr data-kind="berth"><td>镇江府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.734</td></tr>
+<tr data-kind="berth"><td>镇远府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.64</td><td>0.54</td><td>323.172</td></tr>
+<tr data-kind="berth"><td>镇远府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.68</td><td>0.54</td><td>306.193</td></tr>
+<tr data-kind="berth"><td>长沙府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.475</td></tr>
+<tr data-kind="berth"><td>长沙府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.496</td></tr>
+<tr data-kind="berth"><td>陕州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>75.125</td></tr>
+<tr data-kind="berth"><td>陕州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>58.146</td></tr>
+<tr data-kind="berth"><td>雷州府</td><td>1</td><td>篷舟</td><td>外河</td><td>顺进</td><td>10.506 × 3.483</td><td>0.775</td><td>2.83</td><td>11.6</td><td>—</td><td>0.935</td><td>0.54</td><td>337.071</td></tr>
+<tr data-kind="berth"><td>雷州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>7.912 × 2.623</td><td>0.575</td><td>1.806</td><td>11.6</td><td>—</td><td>1.135</td><td>0.54</td><td>339.217</td></tr>
+<tr data-kind="berth"><td>雷州府</td><td>3</td><td>篷舟</td><td>外河</td><td>顺进</td><td>9.339 × 3.096</td><td>0.685</td><td>2.519</td><td>11.6</td><td>—</td><td>1.025</td><td>0.54</td><td>316.136</td></tr>
+<tr data-kind="berth"><td>韶州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.551</td><td>0.54</td><td>231.65</td></tr>
+<tr data-kind="berth"><td>韶州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.838</td><td>0.54</td><td>214.671</td></tr>
+<tr data-kind="berth"><td>马湖府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>701.539</td></tr>
+<tr data-kind="berth"><td>马湖府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>684.56</td></tr>
+<tr data-kind="berth"><td>高邮州</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>—</td><td>0.885</td><td>0.54</td><td>66.527</td></tr>
+<tr data-kind="berth"><td>高邮州</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>—</td><td>0.925</td><td>0.54</td><td>49.548</td></tr>
+<tr data-kind="berth"><td>黄州府</td><td>1</td><td>划艇</td><td>外河</td><td>顺进</td><td>11.154 × 3.699</td><td>0.825</td><td>2.532</td><td>11.6</td><td>0.828</td><td>0.885</td><td>0.54</td><td>112.229</td></tr>
+<tr data-kind="berth"><td>黄州府</td><td>2</td><td>划艇</td><td>外河</td><td>顺进</td><td>10.636 × 3.526</td><td>0.785</td><td>2.416</td><td>11.6</td><td>0.944</td><td>0.925</td><td>0.54</td><td>95.25</td></tr>
+<tr data-kind="anchor"><td>liaonan1</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>9.857 × 5.237</td><td>0.76</td><td>2.622</td><td>—</td><td>—</td><td>3.24</td><td>—</td><td>9.857</td></tr>
+<tr data-kind="anchor"><td>liaonan10</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>12.192 × 6.478</td><td>0.94</td><td>3.243</td><td>—</td><td>—</td><td>3.06</td><td>—</td><td>12.192</td></tr>
+<tr data-kind="anchor"><td>liaonan11</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>12.581 × 4.172</td><td>0.97</td><td>8.856</td><td>—</td><td>—</td><td>3.03</td><td>—</td><td>12.581</td></tr>
+<tr data-kind="anchor"><td>liaonan12</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>15.694 × 5.204</td><td>1.21</td><td>11.047</td><td>—</td><td>—</td><td>2.79</td><td>—</td><td>15.694</td></tr>
+<tr data-kind="anchor"><td>liaonan13</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>9.468 × 5.031</td><td>0.73</td><td>2.518</td><td>—</td><td>—</td><td>3.27</td><td>—</td><td>9.468</td></tr>
+<tr data-kind="anchor"><td>liaonan14</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>12.062 × 4</td><td>0.93</td><td>8.491</td><td>—</td><td>—</td><td>3.07</td><td>—</td><td>12.062</td></tr>
+<tr data-kind="anchor"><td>liaonan15</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.025 × 5.857</td><td>0.85</td><td>2.933</td><td>—</td><td>—</td><td>3.15</td><td>—</td><td>11.025</td></tr>
+<tr data-kind="anchor"><td>liaonan16</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>倒拖</td><td>11.154 × 5.926</td><td>0.86</td><td>2.967</td><td>—</td><td>—</td><td>3.14</td><td>—</td><td>11.154</td></tr>
+<tr data-kind="anchor"><td>liaonan17</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>12.581 × 4.172</td><td>0.97</td><td>8.856</td><td>—</td><td>—</td><td>3.03</td><td>—</td><td>12.581</td></tr>
+<tr data-kind="anchor"><td>liaonan18</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>14.397 × 7.649</td><td>1.11</td><td>3.83</td><td>—</td><td>—</td><td>2.89</td><td>—</td><td>14.397</td></tr>
+<tr data-kind="anchor"><td>liaonan19</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.154 × 5.926</td><td>0.86</td><td>2.967</td><td>—</td><td>—</td><td>3.14</td><td>—</td><td>11.154</td></tr>
+<tr data-kind="anchor"><td>liaonan2</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>14.786 × 4.903</td><td>1.14</td><td>10.408</td><td>—</td><td>—</td><td>2.86</td><td>—</td><td>14.786</td></tr>
+<tr data-kind="anchor"><td>liaonan20</td><td>1</td><td>军船</td><td>外水锚位</td><td>顺进</td><td>21.17 × 6.236</td><td>1.45</td><td>16.762</td><td>—</td><td>—</td><td>2.55</td><td>—</td><td>21.17</td></tr>
+<tr data-kind="anchor"><td>liaonan21</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>13.619 × 4.516</td><td>1.05</td><td>9.587</td><td>—</td><td>—</td><td>2.95</td><td>—</td><td>13.619</td></tr>
+<tr data-kind="anchor"><td>liaonan22</td><td>1</td><td>军船</td><td>外水锚位</td><td>顺进</td><td>22.338 × 6.58</td><td>1.53</td><td>17.687</td><td>—</td><td>—</td><td>2.47</td><td>—</td><td>22.338</td></tr>
+<tr data-kind="anchor"><td>liaonan23</td><td>1</td><td>军船</td><td>外水锚位</td><td>倒拖</td><td>22.046 × 6.494</td><td>1.51</td><td>17.456</td><td>—</td><td>—</td><td>2.49</td><td>—</td><td>22.046</td></tr>
+<tr data-kind="anchor"><td>liaonan24</td><td>1</td><td>帆船</td><td>外水锚位</td><td>倒拖</td><td>12.581 × 4.172</td><td>0.97</td><td>8.856</td><td>—</td><td>—</td><td>3.03</td><td>—</td><td>12.581</td></tr>
+<tr data-kind="anchor"><td>liaonan25</td><td>1</td><td>军船</td><td>外水锚位</td><td>顺进</td><td>25.112 × 7.397</td><td>1.72</td><td>19.883</td><td>—</td><td>—</td><td>2.28</td><td>—</td><td>25.112</td></tr>
+<tr data-kind="anchor"><td>liaonan26</td><td>1</td><td>帆船</td><td>外水锚位</td><td>倒拖</td><td>15.435 × 5.118</td><td>1.19</td><td>10.865</td><td>—</td><td>—</td><td>2.81</td><td>—</td><td>15.435</td></tr>
+<tr data-kind="anchor"><td>liaonan28</td><td>1</td><td>帆船</td><td>外水锚位</td><td>倒拖</td><td>17.121 × 5.677</td><td>1.32</td><td>12.052</td><td>—</td><td>—</td><td>2.68</td><td>—</td><td>17.121</td></tr>
+<tr data-kind="anchor"><td>liaonan3</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>10.636 × 5.651</td><td>0.82</td><td>2.829</td><td>—</td><td>—</td><td>3.18</td><td>—</td><td>10.636</td></tr>
+<tr data-kind="anchor"><td>liaonan4</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>11.543 × 3.828</td><td>0.89</td><td>8.126</td><td>—</td><td>—</td><td>3.11</td><td>—</td><td>11.543</td></tr>
+<tr data-kind="anchor"><td>liaonan5</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>8.82 × 4.686</td><td>0.68</td><td>2.346</td><td>—</td><td>—</td><td>3.32</td><td>—</td><td>8.82</td></tr>
+<tr data-kind="anchor"><td>liaonan6</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>15.953 × 5.29</td><td>1.23</td><td>11.23</td><td>—</td><td>—</td><td>2.77</td><td>—</td><td>15.953</td></tr>
+<tr data-kind="anchor"><td>liaonan7</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.803 × 6.271</td><td>0.91</td><td>3.14</td><td>—</td><td>—</td><td>3.09</td><td>—</td><td>11.803</td></tr>
+<tr data-kind="anchor"><td>liaonan8</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>16.342 × 5.419</td><td>1.26</td><td>11.504</td><td>—</td><td>—</td><td>2.74</td><td>—</td><td>16.342</td></tr>
+<tr data-kind="anchor"><td>liaonan9</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.154 × 5.926</td><td>0.86</td><td>2.967</td><td>—</td><td>—</td><td>3.14</td><td>—</td><td>11.154</td></tr>
+<tr data-kind="anchor"><td>yalu1</td><td>1</td><td>筏</td><td>外水锚位</td><td>顺进</td><td>12.1 × 5.45</td><td>0.14</td><td>1.89</td><td>—</td><td>—</td><td>2.46</td><td>—</td><td>12.1</td></tr>
+<tr data-kind="anchor"><td>yalu10</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>倒拖</td><td>11.836 × 3.561</td><td>0.47</td><td>3.004</td><td>—</td><td>—</td><td>0.58</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu12</td><td>1</td><td>筏</td><td>外水锚位</td><td>顺进</td><td>12.1 × 5.45</td><td>0.14</td><td>1.89</td><td>—</td><td>—</td><td>0.12</td><td>—</td><td>12.1</td></tr>
+<tr data-kind="anchor"><td>yalu13</td><td>1</td><td>筏</td><td>外水锚位</td><td>倒拖</td><td>12.1 × 5.45</td><td>0.14</td><td>1.89</td><td>—</td><td>—</td><td>0.317</td><td>—</td><td>12.1</td></tr>
+<tr data-kind="anchor"><td>yalu14</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.836 × 3.561</td><td>0.47</td><td>3.004</td><td>—</td><td>—</td><td>1.112</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu15</td><td>1</td><td>哨船</td><td>外水锚位</td><td>倒拖</td><td>11.836 × 8.915</td><td>0.47</td><td>7.56</td><td>—</td><td>—</td><td>1.166</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu2</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.836 × 3.561</td><td>0.47</td><td>3.004</td><td>—</td><td>—</td><td>2.13</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu3</td><td>1</td><td>筏</td><td>外水锚位</td><td>顺进</td><td>12.1 × 5.45</td><td>0.14</td><td>1.89</td><td>—</td><td>—</td><td>2.46</td><td>—</td><td>12.1</td></tr>
+<tr data-kind="anchor"><td>yalu4</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.836 × 3.561</td><td>0.47</td><td>3.004</td><td>—</td><td>—</td><td>1.083</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu5</td><td>1</td><td>哨船</td><td>外水锚位</td><td>顺进</td><td>11.836 × 8.915</td><td>0.47</td><td>7.56</td><td>—</td><td>—</td><td>2.122</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu6</td><td>1</td><td>筏</td><td>外水锚位</td><td>顺进</td><td>12.1 × 5.45</td><td>0.14</td><td>1.89</td><td>—</td><td>—</td><td>2.46</td><td>—</td><td>12.1</td></tr>
+<tr data-kind="anchor"><td>yalu7</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>11.836 × 3.561</td><td>0.47</td><td>3.004</td><td>—</td><td>—</td><td>2.13</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu8</td><td>1</td><td>哨船</td><td>外水锚位</td><td>顺进</td><td>11.836 × 8.915</td><td>0.47</td><td>7.56</td><td>—</td><td>—</td><td>2.13</td><td>—</td><td>11.836</td></tr>
+<tr data-kind="anchor"><td>yalu9</td><td>1</td><td>筏</td><td>外水锚位</td><td>顺进</td><td>12.1 × 5.45</td><td>0.14</td><td>1.89</td><td>—</td><td>—</td><td>2.46</td><td>—</td><td>12.1</td></tr>
+<tr data-kind="anchor"><td>youtun1</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>15.305 × 5.075</td><td>1.18</td><td>10.773</td><td>—</td><td>—</td><td>1.363</td><td>—</td><td>15.305</td></tr>
+<tr data-kind="anchor"><td>youtun10</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>顺进</td><td>13.619 × 7.236</td><td>1.05</td><td>3.623</td><td>—</td><td>—</td><td>1.55</td><td>—</td><td>13.619</td></tr>
+<tr data-kind="anchor"><td>youtun11</td><td>1</td><td>军船</td><td>外水锚位</td><td>顺进</td><td>18.396 × 5.419</td><td>1.26</td><td>14.566</td><td>—</td><td>—</td><td>1.34</td><td>—</td><td>18.396</td></tr>
+<tr data-kind="anchor"><td>youtun12</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>12.97 × 4.301</td><td>1</td><td>9.13</td><td>—</td><td>—</td><td>0.71</td><td>—</td><td>12.97</td></tr>
+<tr data-kind="anchor"><td>youtun13</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>16.991 × 5.634</td><td>1.31</td><td>11.96</td><td>—</td><td>—</td><td>0.948</td><td>—</td><td>16.991</td></tr>
+<tr data-kind="anchor"><td>youtun14</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>倒拖</td><td>10.117 × 5.375</td><td>0.78</td><td>2.691</td><td>—</td><td>—</td><td>1.394</td><td>—</td><td>10.117</td></tr>
+<tr data-kind="anchor"><td>youtun15</td><td>1</td><td>帆船</td><td>外水锚位</td><td>倒拖</td><td>15.045 × 4.989</td><td>1.16</td><td>10.591</td><td>—</td><td>—</td><td>0.707</td><td>—</td><td>15.045</td></tr>
+<tr data-kind="anchor"><td>youtun2</td><td>1</td><td>军船</td><td>外水锚位</td><td>倒拖</td><td>16.352 × 4.817</td><td>1.12</td><td>12.947</td><td>—</td><td>—</td><td>0.749</td><td>—</td><td>16.352</td></tr>
+<tr data-kind="anchor"><td>youtun3</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>倒拖</td><td>12.192 × 6.478</td><td>0.94</td><td>3.243</td><td>—</td><td>—</td><td>0.121</td><td>—</td><td>12.192</td></tr>
+<tr data-kind="anchor"><td>youtun4</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>19.455 × 6.451</td><td>1.5</td><td>13.695</td><td>—</td><td>—</td><td>1.1</td><td>—</td><td>19.455</td></tr>
+<tr data-kind="anchor"><td>youtun5</td><td>1</td><td>军船</td><td>外水锚位</td><td>顺进</td><td>17.666 × 5.204</td><td>1.21</td><td>13.988</td><td>—</td><td>—</td><td>1.39</td><td>—</td><td>17.666</td></tr>
+<tr data-kind="anchor"><td>youtun6</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>14.138 × 4.688</td><td>1.09</td><td>9.952</td><td>—</td><td>—</td><td>1.51</td><td>—</td><td>14.138</td></tr>
+<tr data-kind="anchor"><td>youtun7</td><td>1</td><td>篷舟</td><td>外水锚位</td><td>倒拖</td><td>13.878 × 7.374</td><td>1.07</td><td>3.692</td><td>—</td><td>—</td><td>1.53</td><td>—</td><td>13.878</td></tr>
+<tr data-kind="anchor"><td>youtun8</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>15.953 × 5.29</td><td>1.23</td><td>11.23</td><td>—</td><td>—</td><td>1.37</td><td>—</td><td>15.953</td></tr>
+<tr data-kind="anchor"><td>youtun9</td><td>1</td><td>帆船</td><td>外水锚位</td><td>顺进</td><td>17.899 × 5.935</td><td>1.38</td><td>12.599</td><td>—</td><td>—</td><td>1.22</td><td>—</td><td>17.899</td></tr></tbody>
+</table>
+</article>
+<footer>尺寸均用场景单位。余高取全程最低上方障碍与船顶之差，余深从船底算至河床。横线表示直行、没有上方构件或没有指定栈台。半径按低速撑篙或拖带设为至少一船长。港外远途、流速、潮汐和操纵动力不在检查范围内。</footer>
+</main>
+<script>
+const search=document.querySelector('input'), [scope,order]=document.querySelectorAll('select'), body=document.querySelector('tbody'), rows=[...body.rows]
+function update(){
+ const matches=rows.filter(r=>(!scope.value||r.dataset.kind===scope.value)&&r.textContent.toLowerCase().includes(search.value.trim().toLowerCase()))
+ const val=r=>parseFloat(r.cells[+order.value].textContent)||Infinity
+ if(+order.value>=0)matches.sort((a,b)=>val(a)-val(b))
+ body.replaceChildren(...matches)
+ document.querySelector('output').textContent=matches.length+' 条记录'
+}
+for(const item of [search,scope,order])item.oninput=update
+update()
+</script>
+</html>

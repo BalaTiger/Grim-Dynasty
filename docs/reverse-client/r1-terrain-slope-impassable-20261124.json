@@ -1,0 +1,22 @@
+{
+ "schema": "grim-dynasty-r1-terrain-slope-v1",
+ "status": "recovered. This is the mechanism the shipped game uses to keep steep terrain out of the navigation mesh.",
+ "the_function": "GAME::Terrain::SlopeImpassable 0x1801cc7e0, private, signature bool SlopeImpassable(int, int)",
+ "what_it_does": "it takes a grid cell, clamps it and its neighbour to the terrain's dimensions, reads the four corner heights of the cell, averages them, and reports the cell impassable if any single corner differs from that average by more than 0.6.",
+ "the_decompiled_core": {
+  "width": "*(int*)(this + 0x60)",
+  "height": "*(int*)(this + 0x64)  (read as offset 100)",
+  "heights": "*(longlong*)(this + 0xa8), indexed as (width * row + col) * 8, so each entry is 8 bytes",
+  "the_test": "fVar13 = (h00 + h01 + h10 + h11) * 0.25; return (|h00-avg| > 0.6) || (|h01-avg| > 0.6) || (|h10-avg| > 0.6) || (|h11-avg| > 0.6)"
+ },
+ "why_this_matters": {
+  "it_is_not_a_slope_angle": "my implementation tested the angle of each triangle against 45 degrees, which is Recast's rcMarkWalkableTriangles. The shipped game does not do that: it compares heights against the cell's own average with a 0.6 unit tolerance. A corner that stands 0.6 above or below its neighbours marks the whole cell unwalkable, whatever the angle works out to.",
+  "no_geometry_is_removed": "nothing is cut out of the terrain. The terrain stays a continuous surface with a steep face where the level designer wanted a barrier, and the navigation simply does not include those cells.",
+  "this_is_why_my_slit_kept_leaking": "I was trying to make Recast reject a near vertical face, but a near vertical face projects to almost no width in the height field, so the neighbouring flat triangle covered the same cells and they stayed walkable. The shipped test looks at height differences at the corner samples, which a steep face does produce."
+ },
+ "the_threshold_0_6": "0.6 world units. With the terrain's own height field resolution this is the tolerance for a walkable step; anything taller inside one cell is a wall.",
+ "next": "implement this test on the terrain height field, mark cells it rejects, and exclude them from the navigation input. That replaces the sub-2 unit steep face trick.",
+ "artifacts": [
+  "docs/reverse-client/r1-terrain-slope-impassable-20261124.json"
+ ]
+}

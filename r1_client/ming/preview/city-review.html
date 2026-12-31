@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大明舆图 · 城镇风貌对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102120;color:#e9e0c8;font:16px/1.6 "Microsoft YaHei",sans-serif}
+main{max-width:1050px;margin:auto;padding:24px 24px 64px}header,.line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+h1,h2{font-family:STSong,SimSun,serif;margin:4px 0;color:#f4dbad;letter-spacing:.06em}h2{font-size:23px}
+a,.accent{color:#f7cb8a}p,small{color:#afc4bc}small{font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:16px}a{text-underline-offset:5px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0 12px}
+article{background:#192e2d;padding:18px;border-top:2px solid #987948}
+select,button,input{font:inherit;color:inherit;padding:6px 10px;background:#102120;border:1px solid #54726a;border-radius:3px;max-width:100%}
+select,button{cursor:pointer}label{color:#bcd2c7}article select{font-size:20px;min-width:54%;font-weight:bold;color:#ffdf9f}
+figure{margin:0;flex:1;min-width:0;text-align:center}figcaption{color:#aac3bc;margin:7px 0}canvas{width:100%;display:block;image-rendering:pixelated}
+.score{padding:10px 0 16px;border-bottom:1px solid #44615c;font-size:18px;margin-bottom:20px}
+strong{font-size:24px;color:#f8d499;font-variant-numeric:tabular-nums}
+button:hover,tr:hover{background:#274340}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #efc281}
+.table{max-height:490px;overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
+th,td{padding:9px 10px;border-bottom:1px solid #33514d}
+th{color:#b6d2c5;background:#213b38;position:sticky;top:0}td:last-child{font-variant-numeric:tabular-nums;color:#f9cc8d;text-align:right}
+td button{background:none;padding:0;border:0;color:#ffdda2;text-decoration:underline;text-underline-offset:5px}
+@media(max-width:680px){main{padding:14px}.pair{gap:7px}article{padding:9px}.line{gap:6px}article select{font-size:17px}article .line.views{display:grid;grid-template-columns:1fr}h1{font-size:24px}td,th{padding:7px}body{font-size:14px}}
+</style>
+<main>
+<header><h1>大明舆图 · 城镇风貌对照</h1><nav><a href="water-compare.jpg">实机前后对照</a><a href="water-gates.jpg">水巷和城门</a><a href="cities-orbit.mp4">上版环视</a></nav></header>
+<p>选择两座城镇，比较城心的建筑、院落、水岸和桥基。每格为 2 × 2 个地图单位，图上方为北，十字标出角色的默认落脚点。蓝色表示现有河槽，金色表示建筑等占地。城墙宽、深、高均以场景单位显示。</p>
+<section class="pair" id="pair"></section>
+<div class="line score"><span>两地占地重合率</span><span>改造前　<strong id="before"></strong>　 →　 改造后　<strong id="after"></strong></span></div>
+<div class="line"><h2>按最相似的城镇查找</h2><div><input id="query" type="search" placeholder="城名、地区、职能或城防" aria-label="筛选城镇" size="18">　<small id="count"></small></div></div>
+<small>点击城名载入这一对。列表按改造后的重合率从高到低排列。</small>
+<div class="table"><table><thead><tr><th>城镇</th><th>地区</th><th>场景</th><th>桥型</th><th>城防</th><th>占地最相似</th><th style="text-align:right">重合率</th></tr></thead><tbody id="list"></tbody></table></div>
+<p>统计城心横纵各 ±30 单位的 31 × 31 个采样点，忽略面积小于 6 平方单位的独立占地。重合率等于两张图都被占用的格数除以至少一张图被占用的格数。不同高度、树冠、材质、天气和建筑造型不计入，院墙围合的院落可能按整院计入。城内桥梁分为 20 座跨水桥和 9 座军用跨街楼。</p>
+</main>
+<script src="city-data.js"></script>
+<script>
+const $=id=>document.getElementById(id)
+const all=survey.towns
+const lookup=new Map(all.map(t=>[t.name,t]))
+const old=t=>t.old===null?null:BigInt(survey.masks[t.old])
+const current=t=>BigInt(t.grid)
+function bits(n){let k=0;while(n){n&=n-1n;k++}return k}
+function percent(n){return (100*n).toFixed(1)+'%'}
+function overlap(a,b){return a===null||b===null?'—':percent(bits(a&b)/bits(a|b))}
+function paint(canvas,value,newer,water=[]){
+ const c=canvas.getContext('2d')
+ c.fillStyle='#102120'
+ c.fillRect(0,0,310,310)
+ if(value===null)return
+ for(let j=0;j<31;j++)for(let i=0;i<31;i++){
+  const used=value&(1n<<BigInt(j*31+i))
+  c.fillStyle=used?(newer?'#d7af71':'#849f98'):'#213837'
+  if(water.some(([a,b,u,v])=>a<=i*2-30&&i*2-30<u&&b<=j*2-30&&j*2-30<v))c.fillStyle='#499db7'
+  c.fillRect(10*i,10*j,9,9)
+ }
+ c.fillStyle='#fa7250'
+ c.fillRect(146,193,17,3)
+ c.fillRect(153,186,3,17)
+}
+function panel(name){
+ const box=document.createElement('article')
+ box.innerHTML='<div class="line"><select aria-label="选择城镇"></select><small></small></div><div class="line views"><figure><figcaption>改造前</figcaption><canvas width="310" height="310"></canvas></figure><figure><figcaption class="accent">改造后</figcaption><canvas width="310" height="310"></canvas></figure></div><p class="walls"></p>'
+ const select=box.querySelector('select')
+ for(const t of all)select.add(new Option(t.name+' · '+t.region,t.name))
+ select.value=name
+ select.onchange=refresh
+ $('pair').append(box)
+ const [a,b]=box.querySelectorAll('canvas')
+ return {select,update(){
+  const t=lookup.get(select.value)
+  box.querySelector('small').textContent=t.area+' / '+t.role
+  paint(a,old(t),false)
+  paint(b,current(t),true,t.water)
+  const dims=t.scale.length?'　'+t.scale.join(' × '):''
+  box.querySelector('.walls').textContent=t.defence+dims+'　·　'+t.basis
+  return t
+ }}
+}
+const left=panel('苏州府'),right=panel('崖州')
+function refresh(){
+ const a=left.update(),b=right.update()
+ $('before').textContent=overlap(old(a),old(b))
+ $('after').textContent=overlap(current(a),current(b))
+}
+const sorted=[...all].sort((a,b)=>b.score-a.score)
+function filter(){
+ const words=$('query').value.trim()
+ const rows=sorted.filter(t=>[t.name,t.region,t.area,t.role,t.bridge,t.defence,t.closest].some(v=>v.includes(words)))
+ $('count').textContent=rows.length+' / '+all.length
+ $('list').replaceChildren()
+ for(const t of rows){
+  const row=$('list').insertRow(),button=document.createElement('button')
+  button.textContent=t.name
+  button.onclick=()=>{left.select.value=t.name;right.select.value=t.closest;refresh();window.scrollTo(0,0)}
+  row.insertCell().append(button)
+  for(const value of [t.region,t.role,t.bridge,t.defence,t.closest,percent(t.score)])row.insertCell().textContent=value
+ }
+}
+$('query').oninput=filter
+refresh()
+filter()
+</script>
+</html>

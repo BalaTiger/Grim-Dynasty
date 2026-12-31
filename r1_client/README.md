@@ -1,5 +1,9 @@
 # R1 client: D3D11 reconstruction of the original movement and camera
 
+For the late Ming world, launch **GrimDynasty.exe** in this directory. Press **M**
+to open the atlas. [Map controls, scale, sources and validation](ming/README.md).
+The original **d3d_terrain2.exe** still loads the navigation fixture.
+
 This is the R1 milestone reconstruction: the shipped game's mouse navigation, camera and
 character rendering, rebuilt against the original binaries rather than reimplemented from
 scratch. It is the code that used to live under `.tooling/`, which is gitignored, so none of
@@ -40,7 +44,7 @@ Written for this project, and not the shipped rendering mechanism:
   reached through `Direct3D.dll`'s `CreateRenderDevice`. This file is a separate
   implementation of the same job, not a copy of the engine's pipeline
 - the lighting expression and its coefficients, the flat ground plane, the texture tile size
-- the camera is rigid: it sits on the figure every frame with no smoothing lag
+- the camera and character use the same displayed position, interpolated between navigation updates
 
 ## Matrix convention, which cost several rounds to get right
 
@@ -60,22 +64,19 @@ the last column, and HLSL's default matrix layout already matches that. Conseque
 The Windows SDK is not needed. Zig ships a MinGW-w64 header set that includes `d3d11.h`.
 
 ```sh
-zig cc -O2 -o d3d_terrain.exe d3d_terrain.c -ld3d11 -ldxgi -luser32 -lgdi32
+zig cc -O2 -Wl,/subsystem:windows -o d3d_terrain2.exe d3d_terrain.c -ld3d11 -ldxgi -luser32 -lgdi32 -ladvapi32 -lwinmm
 zig build-lib r1kernels.zig -dynamic -O ReleaseFast -femit-bin=r1kernels.dll
 ```
 
 ## Running
 
-Two processes, because the navigation and animation logic stays in Python where it was
-verified, and the renderer stays free of game rules.
+Double-click `d3d_terrain2.exe` in this folder. Each game window starts its own Python
+movement driver and Recast navigation process in the background. Keep the Python scripts,
+`recast_cli.exe`, shaders and assets alongside the renderer. The driver needs Python 3.10
+or newer.
 
-```sh
-python drive-d3d.py      # owns route, animation clock, click goal
-./d3d_terrain.exe        # renders, reads state, receives clicks
-```
-
-Input: left click to walk, hold and drag to steer, wheel to zoom, F11 full screen, F12 dumps
-one frame to `frame_dump.bin` for offline inspection, Alt+F4 to quit.
+Left-click the ground to walk, hold and drag to steer, and use the wheel to zoom.
+Q and E rotate the camera, F12 saves a frame to `frame_dump.bin`, and Alt+F4 closes the game.
 
 ## Assets
 

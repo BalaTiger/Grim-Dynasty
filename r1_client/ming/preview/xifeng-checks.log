@@ -1,0 +1,62 @@
+python -m ming.check_xifeng
+44 landmarks, main road zones Counter({'明军': 11})
+Town centres and walls passed ['喜峰口', '永平府', '滦州'] field crossings passed ['漆河堰廊', '喜峰券关', '鹰嘴栈', '三屯营门', '运石飞梁']
+Overlapping terrain, water and collision checks passed
+喜峰券关 明军 both approaches passed
+鹰嘴栈 明军 both approaches passed
+三屯营门 明军 both approaches passed
+运石飞梁 明军 both approaches passed
+漆河堰廊 明军 both approaches passed
+189 yard buildings passed
+207 markers, 17 new meshes, 44 yards passed
+石梯子渡 both banks and three loading centres passed
+spawn at (16323.1, 8.3, -27459.4)
+('喜峰口', '永平府') single-goal detour 114.35 direct 94.0
+spawn at (16843.4, 7.1, -26618.3)
+('喜峰口', '永平府') single-goal detour 130.35 direct 106.0
+spawn at (16905.9, 3.5, -26508.1)
+('喜峰口', '永平府') single-goal detour 115.94 direct 92.0
+spawn at (17635.7, 7.0, -25707.7)
+('永平府', '滦州') single-goal detour 118.62 direct 86.0
+spawn at (17416.8, 4.8, -25656.1)
+('永平府', '滦州') single-goal detour 110.37 direct 84.0
+
+python -m ming.check_forks --xifeng
+44 trails passed 642 queries 0 failed
+
+python -m ming.audit_wild
+548 main routes, 5776 branches, 32163 legs, 1341343 samples
+Counter() []
+
+python -m ming.check_layers --all
+428 layered crossings passed Counter({'cliff': 247, 'pass': 45, 'gallery': 41, 'junction': 40, 'wall': 36, 'stockade': 17, 'palace': 2}) failures 0
+
+python -m ming.verify --all
+467 mainland road nodes, 6 offshore locations Counter({'支道': 374, '驿路': 175})
+North bridge detour 74.7 vs 42 direct
+Old straight line cut by 19 steep cells. Overlap passed.
+473 Recast scenes passed 115.0 s
+spawn at (11632.0, 0.0, -26044.0)
+['京师', '朝阳门外', '八里庄', '通惠河西岸', '通州'] length 762.4 highest 11.0 patches 30 ticks 2422
+['通州', '通惠河西岸', '南堤纤道', '芦湾旧埠', '南堤纤道', '八里庄', '古槐坡', '古槐寺', '古槐坡', '朝阳门外', '京师'] length 968.6 highest 22.0 patches 36 ticks 3070
+Driver over and under: ['palace', 'wall', 'stockade', 'cliff', 'pass', 'gallery', 'junction']
+Driver traversal, streaming, read-only atlas passed
+
+python -m unittest test_click_paths
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.783s
+
+OK
+[level] 92 terrain cells skipped by SlopeImpassable, 39240 triangles total
+
+永平府西侧、东侧驿路入口及邻近支路
+['蓟州', '蓟东石岭', '玉田西坡', '还乡河湾', '丰润北岗', '榛林驿', '迁安石径', '滦西牧地', '滦河合口', '永平府']
+('蓟州', '永平府') 南草滩 14
+('蓟州', '永平府') 滦水北渡 14
+('蓟州', '永平府') 合口盐栈 14
+['永平府', '卢龙东塬', '抚宁果坡', '洋河古渡', '燕山石门', '石河关道', '山海关']
+('永平府', '山海关') 卢龙土堡 10
+('永平府', '山海关') 驿丞古道 10
+('永平府', '山海关') 抚宁果庄 12
+Yongping junction passed

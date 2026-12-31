@@ -1,25 +1,25 @@
-"""Query real Detour for a path, through recast_cli.exe.
+"""Query the R1 Recast-based navigation helper in world coordinates.
 
-The pipeline behind this is the one the game runs: Recast builds the tile from the
-walkable quads, Detour answers findNearestPoly, findPath and findStraightPath. See
-.tooling/recast_cli.cpp for the ten step recipe and the two bugs that took it from
-intermittent to deterministic.
-
-Why a process and not a DLL: the DLL route was abandoned after a string of faults
-that turned out to be my own mistakes (a zeroed dtQueryFilter vtable, dtAllocSetCustom
-breaking Detour's allocator, uninitialised triangle area flags, reversed winding).
-A process boundary sidesteps all of that, and for click driven pathing the launch
-cost is invisible: clicks are human paced, and this is never called per frame.
-
-Coordinates: the CLI works in cell units; the caller works in world units. CELL is the
-recovered 8.0 world units per cell, so the conversion is exact and applied in one
-place only, here.
+The helper checks straight travel across connected walkable cells and searches
+for a route around blocked segments. Returned heights identify the walkable layer.
 """
 from __future__ import annotations
 
 import math
 import os
 import subprocess
+import time
+
+def write_triangles(path, triangles):
+    """Stage Recast's input before handing the ready file to the serving process."""
+    verts, tris = triangles
+    with open(path, 'w') as f:
+        f.write('TRIS\n')
+        f.write('%d %d\n' % (len(verts) // 3, len(tris) // 3))
+        for i in range(0, len(verts), 3):
+            f.write('%.4f %.4f %.4f\n' % (verts[i], verts[i + 1], verts[i + 2]))
+        for i in range(0, len(tris), 3):
+            f.write('%d %d %d\n' % (tris[i], tris[i + 1], tris[i + 2]))
 
 # Grid pitch used by query(), which converts world coordinates to cell coordinates before
 # calling the CLI. It must equal the pitch the walkable cells were built at, or every query is
@@ -41,7 +41,8 @@ class DetourPaths:
     that mode, queries take 0.16 to 2.2 ms.
     """
 
-    def __init__(self, walkable_cells=None, exe_path=None, work_dir=None, triangles=None):
+    def __init__(self, walkable_cells=None, exe_path=None, work_dir=None, triangles=None, *,
+                 session_dir=None, prepared=False):
         """triangles, when given, is (verts, tris) as flat lists and is used instead of cells.
 
         A cell list can only describe one flat surface at a time, which cannot express the
@@ -52,24 +53,22 @@ class DetourPaths:
         """
         self.exe = exe_path or os.path.join(
             os.path.dirname(os.path.abspath(__file__)), 'recast_cli.exe')
-        work_dir = work_dir or os.environ.get('TEMP', '.')
+        self.session_dir = session_dir
+        work_dir = session_dir or work_dir or os.environ.get('TEMP', '.')
         self.cell_file = os.path.join(work_dir, 'r1_detour_cells.txt')
-        if triangles is not None:
-            verts, tris = triangles
-            with open(self.cell_file, 'w') as f:
-                f.write('TRIS\n')
-                f.write('%d %d\n' % (len(verts) // 3, len(tris) // 3))
-                for i in range(0, len(verts), 3):
-                    f.write('%.4f %.4f %.4f\n' % (verts[i], verts[i + 1], verts[i + 2]))
-                for i in range(0, len(tris), 3):
-                    f.write('%d %d %d\n' % (tris[i], tris[i + 1], tris[i + 2]))
+        if prepared:
+            if not session_dir or triangles is not None or walkable_cells is not None:
+                raise ValueError('prepared navigation needs a private session directory only')
+            self.cells = []
+        elif triangles is not None:
+            write_triangles(self.cell_file, triangles)
             self.cells = []
         else:
             self.cells = sorted((c.x, c.z) for c in (walkable_cells or []))
             with open(self.cell_file, 'w') as f:
                 f.write("\n".join("%d %d" % c for c in self.cells) + "\n")
         self.available = os.path.exists(self.exe)
-        self.last_error = ''
+        self.last_error = '' if self.available else f'navigation executable missing: {self.exe}'
         self.calls = 0
         self.failures = 0
         self._proc = None
@@ -79,13 +78,16 @@ class DetourPaths:
 
     def _start(self):
         """Spawn the CLI and wait for it to finish building."""
-        import subprocess, time
         t0 = time.perf_counter()
+        # The CLI opens narrow paths. Start it in the session directory with an ASCII basename
+        # so the geometry input and its generated overlay can live under a Unicode user path.
+        input_name = os.path.basename(self.cell_file) if self.session_dir else self.cell_file
         try:
             self._proc = subprocess.Popen(
-                [self.exe, '--serve', self.cell_file, '0'],
+                [self.exe, '--serve', input_name, '0'], cwd=self.session_dir,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, text=True, bufsize=1)
+                stderr=subprocess.STDOUT, text=True, bufsize=1,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except OSError as exc:
             self.available = False
             self.last_error = 'spawn failed: %s' % exc
@@ -94,15 +96,22 @@ class DetourPaths:
             line = self._proc.stdout.readline()
             if not line:
                 self.available = False
-                self.last_error = 'cli closed during build'
+                self.last_error = f'navigation exited during build (code {self._proc.wait()})'
                 return
-            if 'ready' in line:
+            if line.strip() in ('[serve] ready', 'ready'):
                 self._build_seconds = time.perf_counter() - t0
                 return
             if 'fail' in line:
                 self.available = False
                 self.last_error = 'build failed: %s' % line.strip()
                 return
+
+    def require_running(self):
+        if not self.available or self._proc is None:
+            raise RuntimeError(self.last_error or 'navigation unavailable')
+        code = self._proc.poll()
+        if code is not None:
+            raise RuntimeError(f'navigation process exited (code {code})')
 
     @property
     def build_seconds(self):
@@ -111,8 +120,8 @@ class DetourPaths:
     def query(self, start_world, goal_world, radius=0.0):
         """Return world-space waypoints, or None.
 
-        start_world and goal_world are (x, y, z). The result is in Detour's straight-path form,
-        with the clicked point as the final waypoint rather than a snapped cell centre.
+        start_world and goal_world are (x, y, z). The final waypoint is the clicked
+        position when walkable, or its projection onto the selected navigation cell.
         """
         if not self.available or self._proc is None:
             self.last_error = 'recast_cli.exe missing or not running'
@@ -139,6 +148,12 @@ class DetourPaths:
                 self.failures += 1
                 return None
             head = head.strip()
+            if head == 'fail':
+                # Each response occupies one block, including unsuccessful queries.
+                self._proc.stdout.readline()
+                self.last_error = 'no path'
+                self.failures += 1
+                return None
             if not head.startswith('ok'):
                 self.last_error = head or 'no status'
                 self.failures += 1
@@ -149,11 +164,16 @@ class DetourPaths:
                 line = self._proc.stdout.readline().strip()
                 if not line:
                     break
-                x, z = line.split()
-                # Height comes from the surface lookup in the caller, not from here: the CLI
-                # reports x and z only, and inventing y = 0 put the figure under the deck.
-                pts.append((float(x), None, float(z)))
+                parts = line.split()
+                if len(parts) >= 3:
+                    # x y z. Y is the layer the search walked. Dropping it made the caller
+                    # resample from the figure's height and stay on the floor under the deck.
+                    pts.append((float(parts[0]), float(parts[1]), float(parts[2])))
+                else:
+                    x, z = parts
+                    pts.append((float(x), None, float(z)))
             self._proc.stdout.readline()   # trailing blank line
+            self.last_error = ''
             return pts or None
         except (OSError, ValueError) as exc:
             self.available = False
@@ -162,11 +182,16 @@ class DetourPaths:
             return None
 
     def close(self):
-        if self._proc is not None:
-            try:
-                self._proc.stdin.write('0 0 0 0\n')
-                self._proc.stdin.flush()
-                self._proc.wait(timeout=3)
-            except Exception:
-                pass
-            self._proc = None
+        if self._proc is None:
+            return
+        try:
+            self._proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            self._proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            self._proc.kill()
+            self._proc.wait()
+        self._proc.stdout.close()
+        self._proc = None

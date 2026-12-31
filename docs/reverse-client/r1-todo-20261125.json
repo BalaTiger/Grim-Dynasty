@@ -1,0 +1,65 @@
+{
+ "schema": "grim-dynasty-r1-todo-v1",
+ "open_items": [
+  {
+   "id": "fps120-dwm-cap",
+   "title": "120 fps tier cannot exceed 60 in a windowed flip swapchain",
+   "status": "open, platform limitation",
+   "measured": {
+    "vsync off, fpsLimit 120": "59.9 fps",
+    "vsync off, fpsLimit 0 (uncapped)": "60.0 fps",
+    "vsync off, fpsLimit 60": "60.0 fps",
+    "vsync off, fpsLimit 30": "30.6 fps"
+   },
+   "diagnosis": "the loop is not the limit. With the cap lifted the loop still settles at 60, and the 30 and 60 tiers land exactly, so pacing works. What caps it is DWM composition of a windowed flip swapchain, which presents at the desktop refresh.",
+   "why_it_matters": "the 120 tier is a addition of ours, not a shipped behaviour, so this does not contradict the reverse engineering. It does mean the tier under-delivers.",
+   "candidate_fixes": [
+    "DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING plus Present flags DXGI_PRESENT_ALLOW_TEARING, which lets a windowed swapchain present outside the composition cadence",
+    "true exclusive fullscreen through IDXGISwapChain::SetFullscreenState",
+    "raise the desktop refresh rate, since the cap follows it"
+   ],
+   "notes": "ALLOW_TEARING is the smallest change and keeps the window windowed, but it requires the swapchain to be created with the flag and Present to pass the matching flag, and it only helps when the desktop is not already the limiting factor.",
+   "recorded": "2026-11-25"
+  },
+  {
+   "id": "inactive-update-rate-consumer",
+   "title": "the consumer of inactiveUpdateRate was never located",
+   "status": "open, reverse engineering gap",
+   "known": "int option id 10 at Options+0x48+10*4; registered in Options::Options; value in the shipped options.txt is 0",
+   "unknown": "what the frame loop does with the value; no direct or referenced callers of Options::GetInt, Engine::IsUserIdle, Engine::SetIdle or Engine::GetIdle exist in Engine.dll, so the call sites are reached through a vtable or function pointer table",
+   "impact": "none on the current implementation, which presents continuously and lowers the sync interval when the window is not foreground",
+   "recorded": "2026-11-25"
+  },
+  {
+   "id": "bridge-render-0.3fps",
+   "title": "drawing the bridge model collapses the frame rate",
+   "status": "open, cause not found",
+   "measured": "60.0 fps with the bridge draw disabled, 0.3 fps with it enabled, same build otherwise",
+   "ruled_out": [
+    "mesh data: 4989 vertices, 2396 triangles, no degenerate or out of range indices",
+    "uv range: within +/-1",
+    "normals: one zero length vertex, not enough to explain it",
+    "bump sampling: disabling it changed nothing",
+    "vertex layout: SolidVertex and Vertex are both 32 bytes",
+    "index count: ntri*3, correct"
+   ],
+   "current_state": "the draw call is disabled behind 'if (0 && loadMeshFile(...))', loader and draw block intact",
+   "recorded": "2026-11-23"
+  },
+  {
+   "id": "nav-erosion-and-portal-pass",
+   "title": "erosion and the portal re-marking pass are not implemented",
+   "status": "deliberate for now, per decision",
+   "shipped": "rcErodeWalkableArea runs after rasterising and before the portal loop; each NavPortal then re-marks cells inside its polygon within a height band",
+   "ours": "neither runs",
+   "decision": "the target set for the rebuild is single plate, no erosion, no portal overwrite",
+   "recorded": "2026-11-25"
+  }
+ ],
+ "closed_items_reference": {
+  "present_chain": "docs/reverse-client/r1-present-vsync-20261124.json",
+  "nav_portal_structure": "docs/reverse-client/r1-navportal-20261125.json",
+  "terrain_slope_test": "docs/reverse-client/r1-terrain-slope-impassable-20261124.json",
+  "multilevel_nav": "docs/reverse-client/r1-multilevel-nav-20261124.json"
+ }
+}

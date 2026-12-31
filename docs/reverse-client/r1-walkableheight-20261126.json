@@ -1,0 +1,37 @@
+{
+ "schema": "grim-dynasty-r1-walkableheight-v1",
+ "status": "RECOVERED. The meaning of walkableHeight is established from the code, not inferred from the config field name.",
+ "the_function": "FUN_18026F820 0x18026F820, signature (heightfield, uint walkableHeight, uint walkableClimb, void*, compactHeightfield)",
+ "how_the_parameter_is_used": {
+  "line_54": "param_5[3] = param_2;  the value is stored in the compact heightfield header",
+  "line_203": "if ((int)param_2 <= (int)(uVar26 - uVar12)) ...",
+  "line_205": "(int)((uVar26 ^ uVar19) - uVar19) <= (int)param_3   (walkableClimb)",
+  "reading": "uVar26 - uVar12 is the voxel gap between two spans in the same column. walkableHeight is compared against it directly, so the unit is voxels and the meaning is the minimum clear space a figure needs between the surface it stands on and whatever is above it."
+ },
+ "the_value_in_the_shipped_defaults": {
+  "source": "NavManager::SetDefaultConfig 0x1801504F0 writes 50.0f at +0x3C and 6 at +0x40",
+  "passed_as": "the caller loads them with mov edx,[r14+0x3C] and mov r8d,[r14+0x40], so they arrive as integers",
+  "value": "50 voxels of height, and 6 voxels of climb",
+  "in_world_units": "with ch = 0.2 that is 10.0 units of clearance and 1.2 units of climb"
+ },
+ "what_this_means_for_the_demo": {
+  "clearance_needed": "10 world units between a deck and the floor beneath it",
+  "what_the_level_provides": "the deck is at 5.27 and the floor under it at about -1.2, a gap of 6.47 units, which is 32.3 voxels",
+  "result": "Recast rejects every span under the deck because the figure would not have 10 units of headroom there. The tunnel has no navigation at all, and that is the parameter doing exactly what it says.",
+  "measured": {
+   "walkableHeight 50": "0 tunnel cells",
+   "walkableHeight 32": "0 tunnel cells",
+   "walkableHeight 30": "716 tunnel cells",
+   "walkableHeight 20": "1320 tunnel cells, complete"
+  }
+ },
+ "the_decision_this_forces": {
+  "option_a": "raise the deck so the clearance reaches 10 units. The deck would sit at about 9.35 or higher, the ramps would need a longer run to stay under 45 degrees, and the level's proportions change.",
+  "option_b": "lower walkableHeight to what the figure actually needs. The figure is 2.556 units tall, so 13 to 20 voxels is the honest range; 50 is over four times that.",
+  "note": "this is not an implementation error. At the shipped value the tunnel cannot exist at this level scale, which is a statement about the level, not about the code.",
+  "current_state": "walkableHeight is still 50, so the tunnel is closed. The choice between the two options has not been made."
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-walkableheight-20261126.json"
+ ]
+}

@@ -1,0 +1,55 @@
+{
+ "schema": "grim-dynasty-r1-navportal-v1",
+ "status": "RECOVERED. NavPortal is not a tile-to-tile link. It is a polygon used to re-mark walkable areas after erosion.",
+ "the_pipeline": {
+  "entry": "GAME::NavManager::CreateNavigationData 0x1801515D0 -> FUN_1801e90B0 (the real implementation)",
+  "steps": [
+   "1. nearest power-of-two cell grid: 1.0 / cellSize is taken from param_1[0], grid extents come from the two Vec3 bounds",
+   "2. allocate a plate of width * height * 8 bytes and zero it; the error string is 'Out of memory when allocating heightfield!'",
+   "3. for each GAME::NavMesh* in the vector: memcpy its vertex block, rasterise it, then memcpy its index block. Several meshes therefore land in one plate.",
+   "4. clear the area array for the plate",
+   "5. erode: FUN_180270BA0, error string 'Error eroding walkable areas!'",
+   "6. for each GAME::NavPortal in the vector: FUN_1802712E0 re-marks cells",
+   "7. build layers: FUN_1802717A0, error string 'Out of memory when allocating heightfield layers!'",
+   "8. emit the layer set"
+  ]
+ },
+ "nav_portal_layout": {
+  "element_size": "0x28 = 40 bytes, from (end - begin) / 0x28 in the driver loop at 0x1801E8...",
+  "fields": {
+   "+0x00": "Vec3* begin, polygon vertices",
+   "+0x08": "Vec3* end; vertex count is (end - begin) / 0xC, so each vertex is 12 bytes",
+   "+0x10": "pointer, third range; not read by the re-marking function",
+   "+0x18": "float, height lower bound in world units",
+   "+0x1C": "float, height upper bound in world units",
+   "+0x20": "uint8, the area value to write"
+  },
+  "evidence": "FUN_1802712E0 is called as (heightfield, portal+0x00, (portal+0x08 - portal+0x00)/0xC, portal+0x18, portal+0x1C, portal+0x20, layerSet)"
+ },
+ "what_the_re_marks_do": {
+  "function": "FUN_1802712E0 0x1802712E0",
+  "signature": "void f(longlong* heightfield, float* verts, int vertCount, float lo, float hi, unsigned char area, int* ctx)",
+  "inner_test": "for each span: if (span->area != 0 && lo/cellSize <= spanHeight && spanHeight <= hi/cellSize) { if (pointInPolygon(verts, vertCount, cellCentre)) span->area = area; }",
+  "meaning": "a portal carves out a height band inside its polygon and stamps a chosen area value on those spans. It re-opens or re-classifies cells that erosion or the slope test left unwalkable.",
+  "point_in_polygon": "FUN_18026D0E0, takes the vertex array and the cell centre"
+ },
+ "correction_to_my_earlier_claim": {
+  "what_i_said": "the shipped engine joins per-tile meshes with explicit NavPortal records, and my rebuild deviated by joining tiles on a shared coordinate lattice.",
+  "what_is_actually_true": "NavPortal has nothing to do with tile seams. The engine rasterises every NavMesh into ONE plate and never joins meshes by portal. The portal is applied after erosion, as a per-polygon area override restricted to a height band.",
+  "consequence": "my earlier DEMO vs RECOVERED comparison used the wrong baseline. Sharing one grid is in fact what the shipped engine does. The real deviation is elsewhere: I emit cells straight from the layer set, while the engine keeps a plate with per-span area values and lets the portal pass override them."
+ },
+ "the_plate_layout": {
+  "note": "the heightfield header is 0x40 bytes of ints followed by a data pointer, filled as:",
+  "ints": [
+   "0: width",
+   "1: height",
+   "2..7: the quantised world bounds (int casts of floats)",
+   "8, 9: two more ints from the caller"
+  ],
+  "data": "*(width * height * 8) bytes, zeroed up front, one entry per cell",
+  "per_cell": "8 bytes; the span walk in FUN_1802712E0 reads a byte at data+3 of the 4 byte area word and a ushort at +0 of an 8 byte stride, so the entry holds a height sample (ushort) and an area (byte)"
+ },
+ "artifacts": [
+  "docs/reverse-client/r1-navportal-20261125.json"
+ ]
+}

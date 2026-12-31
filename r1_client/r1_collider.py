@@ -438,7 +438,8 @@ OVERPASS = {
     # The bridge art is scaled 22.33 -> 12, which is 0.537, so its arch is compressed but not
     # flattened the way a 0.22 scale was.
     'slit_z': (-10.0, 10.0),  # the two horizontal slits, by centre
-    'slit_half': 4.0,         # each slit is 8 units wide
+    'slit_half': 2.0,         # each slit is 4 units wide: see the slit wall notes in
+                             # terrain_surface, the width sets the face angle
     'strip_centres': (-30.0, 0.0, 30.0),   # left, middle, right vertical strips
     'strip_half_width': 4.0,               # each strip is 8 units wide
     'deck_y': 5.27,
@@ -728,7 +729,14 @@ def surface_height(x, z, cfg=None, prefer_y=None):
     # still carries a surface over it, so testing the slit before the deck reported "no ground"
     # along the whole bridge span and the figure fell back to y = 0 underneath the mesh.
     if on_middle:
-        half = o['bridge_span'] * 0.5
+        # The deck's real extent, the same expression deck_triangles uses.
+        #
+        # This read bridge_span * 0.5, which is 6, while the deck geometry reaches deck_half + 2,
+        # which is 8. Over the two units in between the navigation mesh has a deck cell but this
+        # function answered 'slope' with the ramp height, so the driver's per step surface probe
+        # disagreed with the path it was following and dropped the route. That is why the figure
+        # could not get past the ramp feet.
+        half = o['deck_half'] + 2.0
         foot = o.get('ramp_foot', o['depth'])
         # Deck first, then the ramps outboard of it, then the plate beyond their feet. The three
         # share their end points exactly, so the surface is continuous and the figure's height
@@ -749,6 +757,282 @@ def surface_height(x, z, cfg=None, prefer_y=None):
             gy = ground_height(x, z, o)
             return o['deck_y'] + (gy - o['deck_y']) * t, 'slope'
 
-    if in_slit and not in_strip_fill:
-        return None
+    # No opening is cut out of the surface any more.
+    #
+    # This used to answer None whenever the point fell inside a slit and outside the strips, on
+    # the assumption that a slit is a hole. terrain_triangles does not make a hole: it carries the
+    # ground straight across and lets Terrain::SlopeImpassable decide what cannot be walked. With
+    # the two disagreeing the figure walked up to the slit edge, the driver's per step surface
+    # probe there returned None, and the route was dropped, which is why it could not leave the
+    # strip between the two ramp feet.
     return ground, 'ground'
+
+
+def terrain_surface(x, z, cfg=None):
+    """Height of the terrain at (x, z).
+
+    The embankment that separates the three bands has one gentle face and one steep face:
+
+      from |z| = ramp_foot the ground rises gently to deck height at |z| = deck_half
+      at |z| = deck_half the surface drops straight to the band floor
+
+    The gentle face uses the same profile at every x, so it is the ramp: the middle strip's ramp
+    and the slope either side of it are one surface, meeting without a seam. The steep face is
+    5.6 units over one cell, so Terrain::SlopeImpassable rejects it and it carries no
+    navigation, while the gentle face is walkable and does.
+
+    The left and right strips are plain ground, so the three bands join there and the deck is the
+    only way over the top. The deck itself is not terrain: a height field holds one surface per
+    column and the floor under the span has to stay walkable.
+    """
+    o = cfg or OVERPASS
+    strips = o['strip_centres']
+    shw = o['strip_half_width']
+    deck_half = o['deck_half']
+    foot = o.get('ramp_foot', o['depth'])
+
+    ground = ground_height(x, z, o)
+
+    in_fill = len(strips) >= 3 and any(abs(x - sc) <= shw for sc in (strips[0], strips[2]))
+    if in_fill:
+        return ground
+
+    # The embankment only exists around the middle strip.
+    #
+    # Run across the full width it left four narrow slope strips against the left and right
+    # edges of the level, which are of no use to anyone: nothing crosses them and they only add
+    # a rim of walkable slope at the boundary. Outside this band the ground is flat.
+    # Only the middle strip carries the embankment.
+    #
+    # The band used to be shw + 6, which made the ramp and its landing twenty units wide instead
+    # of eight. That is what put deck-height ground at x = +/-8 and produced the wide ring in the
+    # shape map while the actual deck stayed narrow.
+    near_middle = len(strips) >= 2 and abs(x - strips[1]) <= shw
+    if not near_middle:
+        return ground
+
+    # A short level landing at the top of the ramp.
+    #
+    # Without it the ramp reaches deck height in the same grid cell where the terrain falls to the
+    # band floor, so that one cell spans 5.9 units of drop, Terrain::SlopeImpassable rejects it,
+    # and the navigation mesh ends up with a half unit hole between the ramp and the deck. Erosion
+    # then widened that hole to about three units and the ramp was cut off from the deck.
+    #
+    # A landing one unit deep keeps every cell's corners within tolerance: the last ramp cell can
+    # then meet level ground at deck height instead of meeting a cliff.
+    # Wider than the erosion radius on purpose: at 6 voxels of 0.25 units the erosion is 1.5 world
+    # units a side, so a one unit landing was eaten whole and the ramp was still cut off from the
+    # deck. Two units leaves the middle of the landing walkable.
+    landing = 2.0
+    if deck_half <= abs(z) <= deck_half + landing:
+        return o['deck_y']
+    if deck_half + landing < abs(z) <= foot:
+        t = (abs(z) - deck_half - landing) / (foot - deck_half - landing)
+        return o['deck_y'] + (ground - o['deck_y']) * t
+
+    return ground
+
+
+
+def terrain_triangles(cell=0.5, cfg=None):
+    """Two triangles per cell across the whole plate, taken from terrain_surface.
+
+    This is the single source of truth for the level. The navigation mesh is this mesh, so the
+    terrain and the walkable area cannot drift apart: a slope that is too steep to walk is
+    excluded by Recast's slope test rather than by a separate list of forbidden cells.
+    """
+    o = cfg or OVERPASS
+    ext = o['extent']
+    depth = o['depth']
+    nx = int(round(2 * ext / cell))
+    nz = int(round(2 * depth / cell))
+
+    verts = []
+    tris = []
+
+    # Corner heights are computed once per grid node.
+    hs = [[0.0] * (nz + 1) for _ in range(nx + 1)]
+    for i in range(nx + 1):
+        x = -ext + i * cell
+        for j in range(nz + 1):
+            z = -depth + j * cell
+            hs[i][j] = terrain_surface(x, z, o)
+
+    def vid(i, j):
+        return j * (nx + 1) + i
+
+    # Vertices are emitted j-major, matching vid(). They used to be emitted i-major while vid()
+    # indexed j-major, so every triangle picked up two vertices from the wrong row: flat ground
+    # came out as near vertical slivers, and Recast then saw steep faces across the whole plate.
+    # That mismatch, not the slope test, is why the walls of the slit were never excluded.
+    for j in range(nz + 1):
+        z = -depth + j * cell
+        for i in range(nx + 1):
+            x = -ext + i * cell
+            verts.extend((x, hs[i][j], z))
+
+    for i in range(nx):
+        for j in range(nz):
+            a = vid(i, j)
+            b = vid(i + 1, j)
+            c = vid(i + 1, j + 1)
+            d = vid(i, j + 1)
+            # Winding matters: rcMarkWalkableTriangles computes the face normal from it and
+            # rejects anything facing down. Measured on the ramp, (a,b,c)/(a,c,d) gave normal y
+            # of -0.84, i.e. pointing down, so the whole ramp was rejected as too steep and only
+            # the deck survived. The y up normal needs the other order here, because z grows
+            # downwards in this coordinate system.
+            tris.extend((a, c, b))
+            tris.extend((a, d, c))
+
+    return verts, tris
+
+
+def deck_triangles(cell=0.5, cfg=None):
+    """The bridge span as its own surface, at deck height, over the middle strip's cutting.
+
+    It is kept out of the terrain because a height field can only hold one surface per column,
+    and the whole point of the span is that the floor of the cutting stays walkable underneath
+    it. Recast's layer stage separates the two.
+    """
+    o = cfg or OVERPASS
+    strips = o['strip_centres']
+    if len(strips) < 2:
+        return [], []
+    shw = o['strip_half_width']
+    x0 = strips[1] - shw
+    x1 = strips[1] + shw
+    # The deck runs out over the ramp landing.
+    #
+    # The seam between deck and ramp sits exactly above the vertical face where the terrain drops
+    # to the band floor, and erosion eats 1.5 units on each side of that face, which cut the ramp
+    # off from the deck. Lengthening the deck on its own would not have helped: the face does not
+    # move, so the seam stays on top of it however long the deck gets.
+    #
+    # What does help is covering the seam. The landing is terrain at deck height already, and the
+    # deck is extended over it, so the joint has two coplanar surfaces instead of one, and the
+    # cells either side of the face keep a walkable span even after erosion.
+    half = o['deck_half'] + 2.0
+    y = o['deck_y']
+
+    verts = []
+    tris = []
+    nx = max(1, int(round((x1 - x0) / cell)))
+    nz = max(1, int(round(2 * half / cell)))
+    # Vertices are emitted j-major to match vid().
+    #
+    # They were emitted i-major while vid() indexed j-major, the same mismatch that used to break
+    # the terrain mesh. Here it made the deck triangles join the wrong vertices, and the layer came
+    # out with 32 columns through the middle but only 16 columns for |z| > 4.25, which is the
+    # half-width deck and the break between deck and ramp.
+    for j in range(nz + 1):
+        for i in range(nx + 1):
+            verts.extend((x0 + (x1 - x0) * i / nx, y, -half + 2 * half * j / nz))
+    def vid(i, j):
+        return j * (nx + 1) + i
+    for i in range(nx):
+        for j in range(nz):
+            a = vid(i, j); b = vid(i + 1, j); c = vid(i + 1, j + 1); d = vid(i, j + 1)
+            tris.extend((a, c, b))
+            tris.extend((a, d, c))
+    return verts, tris
+
+
+def level_triangles(cell=0.5, cfg=None):
+    """Terrain plus deck: what the navigation mesh is built from."""
+    tv, tt = terrain_triangles(cell, cfg)
+    dv, dt = deck_triangles(cell, cfg)
+    base = len(tv) // 3
+    out_v = list(tv) + list(dv)
+    out_t = list(tt) + [base + i for i in dt]
+    return out_v, out_t
+
+
+# ---------------------------------------------------------------- slope impassable
+
+# GAME::Terrain::SlopeImpassable 0x1801cc7e0 is the shipped test for ground that cannot be
+# walked on, and it works on heights rather than on angles:
+#
+#   fVar13 = (h00 + h01 + h10 + h11) * 0.25;
+#   return |h00-avg| > 0.6 || |h01-avg| > 0.6 || |h10-avg| > 0.6 || |h11-avg| > 0.6;
+#
+# The four heights are the corners of one grid cell, and 0.6 is a tolerance in world units. A
+# corner that stands 0.6 above or below the cell's own average marks the whole cell impassable.
+#
+# This is why testing triangle normals against Recast's 45 degree limit did not work here: a near
+# vertical face projects to almost no width in a height field, so the flat triangles on either
+# side cover the same cells and they stayed walkable. A corner height difference is a property of
+# the samples, so a steep face does produce it.
+SLOPE_TOLERANCE = 0.6
+
+
+def slope_impassable(height_at, x, z, cell):
+    """Shipped slope test at one cell, taking a height lookup so it works on any surface."""
+    h00 = height_at(x, z)
+    h10 = height_at(x + cell, z)
+    h01 = height_at(x, z + cell)
+    h11 = height_at(x + cell, z + cell)
+    avg = (h00 + h01 + h10 + h11) * 0.25
+    return (abs(h00 - avg) > SLOPE_TOLERANCE or
+            abs(h01 - avg) > SLOPE_TOLERANCE or
+            abs(h10 - avg) > SLOPE_TOLERANCE or
+            abs(h11 - avg) > SLOPE_TOLERANCE)
+
+
+def level_triangles(cell=0.5, cfg=None):
+    """Terrain plus deck, with the shipped slope test applied to the terrain cells.
+
+    Cells that Terrain::SlopeImpassable rejects contribute no triangles, so the navigation mesh
+    simply does not contain them. The terrain itself is unchanged: it keeps whatever shape the
+    level author gave it, and the steep parts are excluded from navigation rather than removed
+    from the world.
+    """
+    o = cfg or OVERPASS
+    ext = o['extent']
+    depth = o['depth']
+    nx = int(round(2 * ext / cell))
+    nz = int(round(2 * depth / cell))
+
+    hs = [[0.0] * (nz + 1) for _ in range(nx + 1)]
+    for i in range(nx + 1):
+        x = -ext + i * cell
+        for j in range(nz + 1):
+            z = -depth + j * cell
+            hs[i][j] = terrain_surface(x, z, o)
+
+    verts = []
+    tris = []
+    def vid(i, j):
+        return j * (nx + 1) + i
+
+    for j in range(nz + 1):
+        z = -depth + j * cell
+        for i in range(nx + 1):
+            verts.extend((-ext + i * cell, hs[i][j], z))
+
+    skipped = 0
+    for i in range(nx):
+        x = -ext + i * cell
+        for j in range(nz):
+            z = -depth + j * cell
+            # The shipped test, on the same four corners this quad uses.
+            avg = (hs[i][j] + hs[i][j+1] + hs[i+1][j] + hs[i+1][j+1]) * 0.25
+            if (abs(hs[i][j] - avg) > SLOPE_TOLERANCE or
+                abs(hs[i][j+1] - avg) > SLOPE_TOLERANCE or
+                abs(hs[i+1][j] - avg) > SLOPE_TOLERANCE or
+                abs(hs[i+1][j+1] - avg) > SLOPE_TOLERANCE):
+                skipped += 1
+                continue
+            a = vid(i, j); b = vid(i + 1, j); c = vid(i + 1, j + 1); d = vid(i, j + 1)
+            # Counter clockwise seen from above so the normal points up; z grows downwards here,
+            # so this is the order that produced positive normals when measured.
+            tris.extend((a, c, b))
+            tris.extend((a, d, c))
+
+    dv, dt = deck_triangles(cell, cfg)
+    base = len(verts) // 3
+    verts2 = list(verts) + list(dv)
+    tris2 = list(tris) + [base + i for i in dt]
+    print("[level] %d terrain cells skipped by SlopeImpassable, %d triangles total"
+          % (skipped, len(tris2) // 3))
+    return verts2, tris2

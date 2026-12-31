@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大明舆图 · 植被与地表实机对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121917;color:#eee8d8;font:15px/1.6 "Microsoft YaHei",sans-serif}
+main{margin:0 auto;max-width:1416px;padding:20px 28px}
+h1{font:600 clamp(20px,3vw,28px) SimSun,serif;letter-spacing:.09em;margin:0}
+header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,footer{justify-content:space-between}
+small,footer{color:#b7b8a9}
+nav{margin:16px 0}
+button{background:#22312d;color:#e0e0d0;border:1px solid #3b5048;padding:6px 14px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{color:#15201d;background:#dfbd7a;border-color:#dfbd7a}
+button:hover{border-color:#dfbd7a}
+figure{position:relative;aspect-ratio:5/3;margin:0;background:#0b100f;--split:50%}
+img{position:absolute;width:100%;height:100%;inset:0}
+#before{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+figure:after{position:absolute;top:0;bottom:0;left:var(--split);width:2px;content:"";background:#ffe7a8;pointer-events:none}
+input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+figure:focus-within{outline:2px solid #dfbd7a}
+span{position:absolute;bottom:15px;background:#101c19de;padding:4px 12px;color:#fff2d2;pointer-events:none}
+span:first-of-type{left:15px}span:last-of-type{right:15px}
+b{position:absolute;top:50%;left:var(--split);transform:translate(-50%,-50%);background:#ffe7a8;color:#101c19;border-radius:50%;width:33px;line-height:33px;text-align:center;z-index:2;pointer-events:none}
+footer{margin-top:12px;font-size:14px}
+a{color:#dfbd7a}
+@media(max-width:700px){main{padding:14px}button{font-size:13px;padding:4px 8px}nav{gap:6px}span{bottom:4px;font-size:12px}}
+</style>
+<main>
+<header><h1>大明舆图 · 植被与地表</h1><small>D3D11 实机截图　1360 × 816</small></header>
+<nav aria-label="选择机位">
+<button data-scene="start" aria-pressed="true">京师广场</button>
+<button data-scene="pine">红松岭路</button>
+<button data-scene="birch">白桦深沟</button>
+<button data-scene="road">岗南驿路</button>
+<button data-scene="tree">京师街景</button>
+</nav>
+<figure>
+<img id="after" src="start-after.png" alt="更新后">
+<img id="before" src="start-before.png" alt="更新前">
+<span>更新前</span><span>更新后</span><b>↔</b>
+<input type="range" min="0" max="100" value="50" aria-label="拖动比较更新前后">
+</figure>
+<footer>左右拖动分界线，或按 Tab 选中画面后用方向键调整。
+<div><a href="start-before.png">更新前原图</a>　<a href="start-after.png">更新后原图</a></div></footer>
+</main>
+<script>
+const slider=document.querySelector('input'), frame=document.querySelector('figure')
+slider.oninput=()=>frame.style.setProperty('--split',slider.value+'%')
+const buttons=document.querySelectorAll('button')
+for(const button of buttons)button.onclick=()=>{
+  for(const other of buttons)other.setAttribute('aria-pressed',String(other===button))
+  for(const [index,version] of ['before','after'].entries()){
+    const url=button.dataset.scene+'-'+version+'.png'
+    document.getElementById(version).src=url
+    document.querySelectorAll('a')[index].href=url
+  }
+}
+</script>
+</html>

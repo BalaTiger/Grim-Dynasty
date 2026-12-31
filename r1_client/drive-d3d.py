@@ -9,9 +9,7 @@ The split is deliberate and follows where the verified code already is:
 That keeps the parts that were reverse engineered against the runtime in the language
 they were verified in, and keeps the renderer free of game rules.
 
-State is exchanged through char_state.bin, a fixed 28 byte struct rewritten in place each
-frame. It is a crude channel, but it is a channel that cannot disagree with itself about
-which side owns the truth: Python writes it, C only reads it.
+Each window receives character state and baked bone matrices through its named file mapping.
 
 Recovered values driving this:
   run speed      9.5406 world units per second, from the root motion in hero01_run.anm
@@ -21,6 +19,7 @@ Recovered values driving this:
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import math
 import os
@@ -31,10 +30,17 @@ import mmap
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
-import r1_anm             # noqa: E402
-import r1_detour_paths   # noqa: E402
-import r1_collider as col
-import r1_navmesh as nm  # noqa: E402
+try:
+    import r1_anm
+    import r1_detour_paths
+    import r1_collider as col
+    import r1_navmesh as nm
+except Exception as exc:
+    if __name__ == '__main__' and '--session-id' in sys.argv:
+        sys.stderr.reconfigure(encoding='utf-8')
+        print(f'driver error: {exc}', file=sys.stderr)
+        sys.exit(70)
+    raise
 
 
 def load(path, name):
@@ -78,35 +84,74 @@ def build_solids():
 # second. FPS = 30 is the authored rate of the clips, from the same measurement.
 RUN_SPEED = 9.5406
 FPS = 30.0
+# minRotationSpeed and maxRotationSpeed on both player records (malepc01/femalepc01.dbr).
+MIN_ROTATION_SPEED = 10.0
+MAX_ROTATION_SPEED = 40.0
+NAV_CELL_SIZE = 0.25  # kCellSize in native/recast_cli.cpp
+
+
+def _already_on_leg(position, start, end, surface_height=col.surface_height):
+    """True when the actor already stands on this navigation leg and its surface."""
+    dx, dz = end[0] - start[0], end[2] - start[2]
+    length_sq = dx * dx + dz * dz
+    if length_sq == 0.0:
+        return False
+    x, y, z = position
+    t = ((x - start[0]) * dx + (z - start[2]) * dz) / length_sq
+    if not 0.0 < t <= 1.0:
+        return False
+    # The CLI reports cell centres. Within the half-width of the same walkable
+    # strip the actor can continue down it without revisiting its centre line.
+    if math.hypot(start[0] + t * dx - x, start[2] + t * dz - z) > NAV_CELL_SIZE * 0.5 + 1e-6:
+        return False
+    route_y = start[1] + (end[1] - start[1]) * t
+    surface = surface_height(x, z, prefer_y=route_y)
+    return surface is not None and abs(surface[0] - y) <= 1e-4
 
 
 class Driver:
-    def __init__(self, state_path=None):
+    def __init__(self, state_path=None, *, session_id=None, work_dir=None, world=None):
         self.state_path = state_path or os.path.join(BASE, 'char_state.bin')
+        self._mapping_name = r'Local\GrimDawnR1CharState'
+        self._managed = session_id is not None
+        if self._managed:
+            if not work_dir or not os.path.isdir(work_dir):
+                raise ValueError(f'session directory missing: {work_dir}')
+            self._mapping_name += f'-{session_id}'
 
-        # The grid is built at collider resolution, not at the game's 8 unit cell pitch.
-        #
-        # Measured on rock02: its footprint is 1.44 units wide, which is 0.18 of an 8 unit cell,
-        # so no cell centre falls inside it and the obstacle is not blocked at all. At a 1 unit
-        # pitch the same obstacle covers 6 cells and is blocked correctly. The cost of the finer
-        # grid is small: 103041 cells carve in 2.7 ms and Recast builds in 0.05 s.
-        self.solids = build_solids()
-        # The walkable extent is a distance in world units, converted to this grid's pitch.
-        # Previously the extent was derived from CELL_RANGE times 8, which was right only while
-        # one cell measured 8 units.
-        step = nm.WORLD_UNITS_PER_CELL
-        span = CELL_RANGE * 8.0
-        rng = int(round(span / step))
-        cells = {(x, z) for x in range(-rng, rng + 1) for z in range(-rng, rng + 1)}
-        kept, self.blocked_count = col.carve_cells(cells, self.solids)
-        self.blocked_cells = sorted(cells - kept)
-        self.walkable = {nm.Cell(x, 0, z) for (x, z) in kept}
-        # Navigation is built from the level's triangles, not from the collision grid. The grid
-        # is still what the solids carve and what validate_path checks against; those are cell
-        # operations and are unchanged. What changed is only the input the mesh is built from,
-        # because a cell list cannot express two stacked surfaces.
-        _tv, _tt = col.overpass_triangles()
-        self.detour = r1_detour_paths.DetourPaths(triangles=(_tv, _tt))
+        self.world = world
+        self.surface = col.surface_height
+        if world is not None:
+            world.attach(self, work_dir)
+        else:
+            # The grid is built at collider resolution, not at the game's 8 unit cell pitch.
+            #
+            # Measured on rock02: its footprint is 1.44 units wide, which is 0.18 of an 8 unit cell,
+            # so no cell centre falls inside it and the obstacle is not blocked at all. At a 1 unit
+            # pitch the same obstacle covers 6 cells and is blocked correctly. The cost of the finer
+            # grid is small: 103041 cells carve in 2.7 ms and Recast builds in 0.05 s.
+            self.solids = build_solids()
+            # The walkable extent is a distance in world units, converted to this grid's pitch.
+            # Previously the extent was derived from CELL_RANGE times 8, which was right only while
+            # one cell measured 8 units.
+            step = nm.WORLD_UNITS_PER_CELL
+            span = CELL_RANGE * 8.0
+            rng = int(round(span / step))
+            cells = {(x, z) for x in range(-rng, rng + 1) for z in range(-rng, rng + 1)}
+            kept, self.blocked_count = col.carve_cells(cells, self.solids)
+            self.blocked_cells = sorted(cells - kept)
+            self.walkable = {nm.Cell(x, 0, z) for (x, z) in kept}
+            # Navigation is built from the level's triangles, not from the collision grid. The grid
+            # is still what the solids carve and what validate_path checks against; those are cell
+            # operations and are unchanged. What changed is only the input the mesh is built from,
+            # because a cell list cannot express two stacked surfaces.
+            # The navigation mesh is built from the level's own triangles: the terrain grid plus the
+            # deck. The terrain is therefore the single source of truth, and a slope too steep to
+            # walk is excluded by Recast's slope test rather than by a separate list of cells.
+            _tv, _tt = col.level_triangles()
+            self.detour = r1_detour_paths.DetourPaths(triangles=(_tv, _tt), session_dir=work_dir)
+        if self._managed:
+            self.detour.require_running()
 
         run = r1_anm.Clip(os.path.join(BASE, 'assets', 'anims', 'hero01_run.anm'))
         # The run clip stores frames + 1 keys: the last key repeats the first, so the period
@@ -127,23 +172,25 @@ class Driver:
         self.run_loop = (run.frames - 1) / FPS
         self.idle_loop = (idle.frames - 1) / FPS
 
-        # closest_cell takes CELL coordinates, not world coordinates: it compares against
-        # cell.x and cell.z directly. Passing a world position here put the figure at cell
-        # z=-9, that is world z=-72, far outside the area the test obstacles occupy.
-        # Cell (0,-1) is world (0,-8), just south of the two carve boxes.
-        # Spawn on plain ground in BAND B, clear of the bridge: cell (-15, 0) is world (-15, 0),
-        # which is neither inside the middle strip nor inside a slit. Spawning at (0,-8) put the
-        # figure inside the bridge span, where the deck is the only surface directly above the
-        # ground and the first surface lookup picked the deck, leaving it standing on the roof.
-        # closest_cell compares against cell coordinates, so the argument is cells, not world
-        # units. Cell (-2, 0) is world (-16, 0): plain ground in BAND B, clear of the bridge
-        # strip (world x -4..4) and clear of both slits.
-        c0 = nm.closest_cell(self.walkable, -2.0, 0.0)
-        _sx, _sz = c0.x * 8.0, c0.z * 8.0
-        _sh = col.surface_height(_sx, _sz, prefer_y=0.0)
-        self.pos = (_sx, _sh[0] if _sh is not None else 0.0, _sz)
+        if world is None:
+            # closest_cell takes CELL coordinates, not world coordinates: it compares against
+            # cell.x and cell.z directly. Passing a world position here put the figure at cell
+            # z=-9, that is world z=-72, far outside the area the test obstacles occupy.
+            # Cell (0,-1) is world (0,-8), just south of the two carve boxes.
+            # Spawn on plain ground in BAND B, clear of the bridge: cell (-15, 0) is world (-15, 0),
+            # which is neither inside the middle strip nor inside a slit. Spawning at (0,-8) put the
+            # figure inside the bridge span, where the deck is the only surface directly above the
+            # ground and the first surface lookup picked the deck, leaving it standing on the roof.
+            # closest_cell compares against cell coordinates, so the argument is cells, not world
+            # units. Cell (-2, 0) is world (-16, 0): plain ground in BAND B, clear of the bridge
+            # strip (world x -4..4) and clear of both slits.
+            c0 = nm.closest_cell(self.walkable, -2.0, 0.0)
+            _sx, _sz = c0.x * 8.0, c0.z * 8.0
+            _sh = col.surface_height(_sx, _sz, prefer_y=0.0)
+            self.pos = (_sx, _sh[0] if _sh is not None else 0.0, _sz)
         print("spawn at (%.1f, %.1f, %.1f)" % self.pos)
         self.heading = 0.0
+        self.target_heading = self.heading
         self.route = []
         self.route_index = 0
         self.seg_t = 0.0
@@ -163,9 +210,12 @@ class Driver:
         # would be tidier, but creating one from inside the renderer kept failing with
         # access denied while the same call succeeded standalone, and a click is a low
         # frequency event that does not need shared memory at all.
-        self._click_path = os.path.join(BASE, 'input_click.bin')
+        self._click_path = os.path.join(work_dir or BASE, 'input_click.bin')
         self._last_seq = 0
 
+        # Preparing the run clip scans all skinned vertices. Do it before the
+        # first pose signals readiness so switching to run cannot stall a frame.
+        self._foot_lows(0)
         self._write()
 
     # ---------------------------------------------------------------- input
@@ -183,7 +233,7 @@ class Driver:
         # on a ramp.
         here_y = self.pos[1]
         goal_y = here_y
-        sh = col.surface_height(wx, wz)
+        sh = self.surface(wx, wz)
         if sh is not None:
             goal_y = sh[0]
         pts = self.detour.query(self.pos, (wx, goal_y, wz))
@@ -196,35 +246,25 @@ class Driver:
         # the two test rocks, two of six approach directions came back straight through.
         # Recasting the path against the exact footprints fixes that without depending on
         # Recast's simplification settings.
-        # The CLI reports x and z; the height of each waypoint is resolved here, from the same
-        # surface function the figure stands on, so a route on the deck keeps its height.
-        # Heights are resolved along the route, each waypoint using the previous one's height as
-        # its preference. Resolving every point against the figure's height at the time of the
-        # click made the whole ramp come back as ground level, because the figure was still on
-        # the ground: then walking it left the height to jump from 0.4 to 2.9 in one step.
+        # The CLI reports the layer it walked as Y. Snap that onto the surface, using the path
+        # height as the preference, so a deck route stays on the deck and a floor route stays
+        # under it. Preferring the figure's height at click time pulled a deck route back down
+        # onto the ground for the whole span.
         _h = []
         _carry = self.pos[1]
         for _p in pts:
-            _sh = col.surface_height(_p[0], _p[2], prefer_y=_carry)
-            _y = _sh[0] if _sh is not None else _carry
+            _prefer = _p[1] if _p[1] is not None else _carry
+            _sh = self.surface(_p[0], _p[2], prefer_y=_prefer)
+            _y = _sh[0] if _sh is not None else _prefer
             _h.append((_p[0], _y, _p[2]))
             _carry = _y
         pts = _h
-        pts = col.validate_path(pts, self.solids)
-        # Detour returns waypoints on polygon centres, so its first point sits up to half a
-        # cell away from the figure. Overwriting that point with the current position looked
-        # reasonable but distorted the route: the segment that used to run from the snapped
-        # point to the next waypoint became a long diagonal from the figure, and the walk
-        # heading changed abruptly at rebuild. The figure was briefly pulled onto that new
-        # diagonal, which is the jump.
-        #
-        # Prepending the true position as an extra waypoint keeps every original segment
-        # intact: the walk leaves from where the figure stands, crosses a short connector to
-        # the snapped point, and then follows the original path unchanged.
-        here = (self.pos[0], self.pos[1], self.pos[2])
-        if math.dist(here, pts[0]) > 1e-3:
-            pts = [here] + list(pts)
-        self.route = pts
+        # A drag can replan from halfway along the first grid leg. Walking back to
+        # its start on every new mouse event makes a straight run reverse repeatedly.
+        first = 1 if math.dist(self.pos, pts[0]) <= 1e-5 else 0
+        while first + 1 < len(pts) and _already_on_leg(self.pos, pts[first], pts[first + 1], self.surface):
+            first += 1
+        self.route = col.validate_path([self.pos] + pts[first:], self.solids)
         self.route_index = 0
         self.seg_t = 0.0
         self.walked = 0.0
@@ -250,6 +290,8 @@ class Driver:
         if seq == self._last_seq or kind == 0:
             return
         self._last_seq = seq
+        if self.world and self.world.event(self, kind, wx, wz):
+            return
         self.set_goal(wx, wz, respect_deadzone=(kind == 2))
 
     def tick(self, dt):
@@ -266,6 +308,7 @@ class Driver:
             self.idle_hold = 0.0
             remaining = RUN_SPEED * dt
             guard = 0
+            start_x, _, start_z = self.pos
             while remaining > 1e-9 and self.route_index < len(self.route) - 1 and guard < 64:
                 guard += 1
                 a = self.route[self.route_index]
@@ -280,8 +323,10 @@ class Driver:
                     # Finishes inside this segment.
                     self.seg_t += remaining / seg
                     remaining = 0.0
-                    nxt = self._on_surface(a[0] + (b[0] - a[0]) * self.seg_t,
-                                           a[2] + (b[2] - a[2]) * self.seg_t)
+                    _t = self.seg_t
+                    nxt = self._on_surface(a[0] + (b[0] - a[0]) * _t,
+                                           a[2] + (b[2] - a[2]) * _t,
+                                           prefer_y=a[1] + (b[1] - a[1]) * _t)
                     if nxt is None:
                         print("route dropped: blocked at (%.2f, %.2f) heading to (%.2f, %.2f)"
                               % (self.pos[0], self.pos[2], b[0], b[2]))
@@ -290,7 +335,6 @@ class Driver:
                         remaining = 0.0
                         break
                     self.pos = nxt
-                    self.heading = math.atan2(b[0] - a[0], b[2] - a[2])
                 else:
                     # Runs past the end of this segment. Consume what is left of it, step the
                     # cursor, and stop exactly on the segment's end point. The previous code
@@ -299,15 +343,19 @@ class Driver:
                     # and lost the leftover distance. On the final segment that made the figure
                     # stop short of the goal and freeze there.
                     remaining -= left
-                    atb = self._on_surface(b[0], b[2])
+                    atb = self._on_surface(b[0], b[2], prefer_y=b[1])
                     if atb is not None:
                         self.pos = atb
-                    self.heading = math.atan2(b[0] - a[0], b[2] - a[2])
                     self.route_index += 1
                     self.seg_t = 0.0
                     if self.route_index >= len(self.route) - 1:
                         # Reached the last waypoint; nothing left to consume.
                         remaining = 0.0
+            # A tick can cross several short waypoints. Use the displacement that
+            # will be published to the renderer, including the final step of a route.
+            dx, dz = self.pos[0] - start_x, self.pos[2] - start_z
+            if dx * dx + dz * dz > 1e-12:
+                self.target_heading = math.atan2(dx, dz)
             if self.route_index >= len(self.route) - 1:
                 self.route = []
                 self.seg_t = 0.0
@@ -322,10 +370,12 @@ class Driver:
             self.anim_clock += dt
         else:
             self.idle_hold += dt
-            self.moving = self.idle_hold < 0.20
+            self.moving = self.moving and self.idle_hold < 0.20
             # The idle clip needs time too, otherwise it cannot animate while standing.
             self.anim_clock += dt
 
+        # Finish the same turn if a short route ends before the figure faces its goal.
+        self._turn_toward(dt)
         self._write()
 
     def _load_frame(self, clip, frame):
@@ -376,16 +426,20 @@ class Driver:
         if key in self._frames_cache:
             return self._frames_cache[key]
         import struct as _st
-        with open(os.path.join(BASE, 'assets', 'derived', 'char_verts.bin'), 'rb') as f:
-            f.read(8)
-            raw = f.read()
-        verts = []
-        for i in range(5486):
-            o = i * 52
-            pos = _st.unpack_from('<3f', raw, o)
-            bi = _st.unpack_from('<4B', raw, o + 32)
-            bw = _st.unpack_from('<4f', raw, o + 36)
-            verts.append((pos, bi, bw))
+        if self.world is not None:
+            from ming.wardrobe import foot_vertices
+            verts = list(foot_vertices())
+        else:
+            with open(os.path.join(BASE, 'assets', 'derived', 'char_verts.bin'), 'rb') as f:
+                f.read(8)
+                raw = f.read()
+            verts = []
+            for i in range(5486):
+                o = i * 52
+                pos = _st.unpack_from('<3f', raw, o)
+                bi = _st.unpack_from('<4B', raw, o + 32)
+                bw = _st.unpack_from('<4f', raw, o + 36)
+                verts.append((pos, bi, bw))
         lows = []
         # Both counts are read from the clips rather than restated here. Hardcoding 25 and 101
         # was wrong on both, and it silently desynchronised the moment either clip changed:
@@ -420,7 +474,9 @@ class Driver:
         """
         clip = 0 if self.moving else 1
         ff = self.frame_float()
-        n_frames = self.run_frames if self.moving else self.idle_frames
+        if self.world is not None and os.getenv('MING_CAPTURE') and os.getenv('MING_STRIDE'):
+            clip, ff = 0, float(os.environ['MING_STRIDE'])
+        n_frames = self.run_frames if clip == 0 else self.idle_frames
         f0 = int(ff) % n_frames
         t = ff - int(ff)
         f1 = (f0 + 1) % n_frames
@@ -444,6 +500,11 @@ class Driver:
         self._foot_offset = min(lows) if lows else 0.0
         cs, sn = math.cos(self.heading), math.sin(self.heading)
         px, py, pz = self.pos[0], self.pos[1], self.pos[2]
+        # Ming already sends the world origin once in CharState. Keep the
+        # translations local until after skinning, including the CPU cloth
+        # solve. Older renderers and recordings still expect absolute poses.
+        if self.world is not None and os.getenv('R1_MING_LOCAL_SKIN')=='1':
+            px=py=pz=0.
         out = []
         for b in range(bones):
             m = mats[b * 16:(b + 1) * 16]
@@ -501,13 +562,11 @@ class Driver:
         # Shift every bone down by the frame's lowest point. A translation in world y is the
         # same for all bones, so it applies after the per bone composition.
         if self._foot_offset:
-            # Index 13 is the Y translation in row vector layout; the last column holds it in
-            # the column vector layout. Writing to 7 put the offset into the matrix's second
-            # row third column, which is a rotation term, so the figure was sheared rather than
-            # lowered. Every bone moves down by the same world Y, which in row vector form is a
-            # pre-multiplication by a translation, or simply subtracting from element 13.
+            # Ming uploads placement * skin. Translation Y is row 1, column 3.
+            # Keep the old diagnostic client on its original convention.
+            y_index = 7 if self.world is not None else 13
             for bi_ in range(bones):
-                out[bi_ * 16 + 13] -= self._foot_offset
+                out[bi_ * 16 + y_index] -= self._foot_offset
         return struct.pack('<%df' % len(out), *out)
 
     def frame_float(self):
@@ -531,15 +590,31 @@ class Driver:
         n = self.run_frames if self.moving else self.idle_frames
         return int(self.frame_float()) % n
 
-    def _on_surface(self, x, z):
-        """(x, y, z) on the walkable surface, or the current position when there is none.
+    def _turn_toward(self, dt):
+        """Apply the player's angle-dependent yaw rate from Game.dll 05E160."""
+        delta = (self.target_heading - self.heading + math.pi) % math.tau - math.pi
+        alignment = (1.0 + math.cos(delta)) * 0.5
+        rate = MAX_ROTATION_SPEED + (MIN_ROTATION_SPEED - MAX_ROTATION_SPEED) * alignment
+        step = rate * dt
+        if abs(delta) <= step:
+            self.heading = self.target_heading
+        else:
+            self.heading += math.copysign(step, delta)
+
+    def _on_surface(self, x, z, prefer_y=None):
+        """(x, y, z) on the walkable surface, or None when there is no ground here.
 
         Refusing the step is what keeps the figure out of the slits. The old form kept the
         previous y and returned the requested x/z anyway, so a straight run between two waypoints
         that happened to straddle a slit walked the figure straight over the hole: the path was
         valid at both ends and nothing checked the line between them.
+
+        prefer_y is the height of the route at this point. Using the figure's current height
+        instead kept a deck route on the floor underneath until the figure had already climbed.
         """
-        sh = col.surface_height(x, z, prefer_y=self.pos[1])
+        if prefer_y is None:
+            prefer_y = self.pos[1]
+        sh = self.surface(x, z, prefer_y=prefer_y)
         if sh is None:
             # No ground here. Slide along the previous surface instead of stopping dead: the
             # caller advances by a fixed step, and refusing it outright leaves the figure
@@ -555,7 +630,7 @@ class Driver:
         question. Without this the figure stayed at y=0 and was buried inside the ramp mesh,
         which is why it disappeared from view.
         """
-        sh = col.surface_height(self.pos[0], self.pos[2], prefer_y=self.pos[1])
+        sh = self.surface(self.pos[0], self.pos[2], prefer_y=self.pos[1])
         if sh is None:
             return
         y = sh[0]
@@ -570,54 +645,76 @@ class Driver:
                            0 if self.moving else 1,     # clip: 0 run, 1 idle
                            self.frame(),
                            1 if self.moving else 0)
-        # Named shared memory, not a file.
-        #
-        # A file cannot be handed over cleanly here: opening it for write truncates it, so a
-        # reader polling the same path gets an empty or partial file; and os.replace over a
-        # file the renderer holds open fails with WinError 5, which is what killed the driver
-        # after its first frame. A file mapping has neither problem. The writer creates it
-        # once and writes in place, the reader maps it read only, and neither needs to open
-        # or close anything per frame.
-        # Create the mapping once and mark it created.
-        #
-        # The guard tested self._map, which nothing ever sets, so this ran on every frame and
-        # built a fresh mmap object each time. The result was that the bones the renderer read
-        # were all zeros: the state struct at the front was correct while the 3584 bytes of
-        # matrices behind it never arrived. Guarding on self._shm instead builds it once.
-        if self._shm is None:
-            import mmap as _mmap
-            self._shm = mmap.mmap(-1, 28 + 56 * 64, tagname=r'Local\GrimDawnR1CharState')
-        # One write for the whole block.
-        #
-        # Writing the state and then the bones was two operations, so a reader could take the
-        # new position with the previous frame's matrices. Measured against the driver's own
-        # output that gap was up to 0.172 world units, which at 15 units from the camera is
-        # about 14 pixels: the camera and the figure were briefly in different places. The
-        # block is therefore assembled first and written once.
+        # Publish a complete pose only after the navigation helper is ready.
         bones = self._bake_placement_bytes()
+        if self._managed:
+            self.detour.require_running()
+        # Keep original clients and recorded poses byte-compatible. Only the
+        # Ming renderer requesting a scene palette reads this live trailer.
+        palette=self.world.weather_packet if self.world is not None and os.getenv('R1_MING_SCENE_WEATHER')=='1' else b''
+        if self._shm is None:
+            self._shm = mmap.mmap(-1, 28 + 56 * 64 + len(palette), tagname=self._mapping_name)
         self._shm.seek(0)
-        self._shm.write(data + bones)
+        self._shm.write(data + bones + palette)
+
+
+def next_pose(deadline):
+    """Match the renderer's 60 Hz interpolation, including the work of this tick."""
+    deadline += 1.0 / 60.0
+    now = time.perf_counter()
+    if now >= deadline:
+        # No catch-up burst after a pause such as opening the atlas.
+        return now
+    time.sleep(deadline - now)
+    return deadline
 
 
 def main():
-    """Read goals from the window and walk to them.
-
-    Movement is now driven entirely by clicking and dragging in the renderer, which is the
-    interaction the R1 milestone is about. The automatic patrol that used to be here was a
-    stand in for having no input, and is gone.
-    """
-    d = Driver()
-    print('driver started, state -> %s' % d.state_path)
-    print('click input: %s' % os.path.basename(d._click_path))
-    last = time.time()
-    while True:
-        now = time.time()
-        dt = now - last
-        last = now
-        d.poll_input()
-        d.tick(min(dt, 0.1))
-        time.sleep(1.0 / 60.0)
+    parser = argparse.ArgumentParser(description='Drive the R1 renderer.')
+    parser.add_argument('--session-id', type=int, help='owning renderer process ID')
+    parser.add_argument('--work-dir', help='private directory for this window')
+    args = parser.parse_args()
+    managed = args.session_id is not None or args.work_dir is not None
+    if managed:
+        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stderr.reconfigure(encoding='utf-8')
+    driver = None
+    try:
+        if managed and (not args.session_id or args.session_id < 0 or not args.work_dir):
+            raise ValueError('a positive --session-id and a --work-dir are required together')
+        world = None
+        if os.environ.get("R1_STREAM_SCENE"):
+            from ming.runtime import World
+            world = World()
+        driver = Driver(session_id=args.session_id, work_dir=args.work_dir, world=world)
+        print(f'driver ready, mapping {driver._mapping_name}')
+        print(f'click input: {driver._click_path}')
+        deadline = last = time.perf_counter()
+        while True:
+            now = time.perf_counter()
+            dt = now - last
+            last = now
+            driver.poll_input()
+            if world:
+                world.stream(driver)
+            driver.tick(min(dt, 0.1))
+            if world:
+                deadline = next_pose(deadline)
+            else:
+                time.sleep(1.0 / 60.0)
+    except Exception as exc:
+        if not managed:
+            raise
+        print(f'driver error: {exc}', file=sys.stderr, flush=True)
+        return 70
+    finally:
+        if driver is not None:
+            driver.detour.close()
+            if driver.world:
+                driver.world.close()
+            if driver._shm is not None:
+                driver._shm.close()
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

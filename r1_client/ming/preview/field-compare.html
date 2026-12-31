@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>野外地表与城镇战损 · 大明舆图</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101a18;color:#eee7d2;font:15px/1.55 "Microsoft YaHei",sans-serif}
+main{max-width:1416px;padding:15px 24px;margin:auto}
+h1{font:600 clamp(20px,2.3vw,27px) SimSun,serif;letter-spacing:.08em;margin:0}
+header,nav,footer,.status,.links{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+header,footer,.status{justify-content:space-between}
+header{padding-bottom:10px;border-bottom:1px solid #35443d}
+small,footer,.status{color:#bfcabd}
+nav{margin:8px 0}
+strong{width:3.1em;font-size:14px;color:#d8b473;letter-spacing:.12em}
+button{background:#1c2b27;color:#e3e3d3;border:1px solid #3e5149;border-radius:2px;padding:4px 11px;font:inherit;cursor:pointer}
+button:hover,button:focus-visible{border-color:#eabd69}
+button[aria-pressed=true]{background:#e4bd77;border-color:#e4bd77;color:#111b19}
+.status,footer{font-size:14px;margin:10px 0}
+a{color:#edc987;text-underline-offset:3px}
+figure{position:relative;margin:0;aspect-ratio:5/3;--part:48%;background:#0c120f}
+img{position:absolute;inset:0;width:100%;height:100%}
+#old{clip-path:inset(0 calc(100% - var(--part)) 0 0)}
+figure::after{position:absolute;content:"";top:0;bottom:0;left:var(--part);border-left:2px solid #ffe5ad;pointer-events:none}
+input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+figure:focus-within{outline:2px solid #e4bd77}
+figure span{position:absolute;bottom:14px;background:#14211fe3;padding:4px 12px;pointer-events:none}
+figure span:first-of-type{left:14px}
+figure span:last-of-type{right:14px}
+b{position:absolute;top:50%;left:var(--part);transform:translate(-50%,-50%);background:#ffe5ad;color:#101a18;height:32px;width:32px;border-radius:50%;text-align:center;line-height:32px;pointer-events:none;z-index:2}
+@media(max-width:780px){main{padding:10px 14px}button{font-size:13px;padding:4px 7px}nav{gap:5px}figure span{font-size:12px;bottom:7px}.status{font-size:13px}}
+</style>
+<main>
+<header><h1>野外地表与城镇战损</h1><small>大明舆图　·　D3D11 同机位实机截图　1360 × 816</small></header>
+<nav aria-label="野外"><strong>野外</strong>
+<button data-id="ridge" data-note="松岭弯道的车辙断续，路肩堆积落叶，陡坡露出岩层。">红松岭</button>
+<button data-id="grove" data-note="离开驿路，观察桦林树下的草皮、落叶与坡面交界。">桦林坡</button>
+<button data-id="stones" data-note="五道河岸的干石、暗色湿泥和浅滩随高度过渡。">河岸砾石</button>
+<button data-id="bog" data-note="苇丛根部的泥斑与路边干土有不同的湿润度。">苇丛泥地</button>
+<button data-id="birch" data-note="对比林中驿路的压实区域与两边的地表覆盖。">白桦深沟</button>
+<button data-id="bend" data-note="岗南驿路在斜阳下的路肩、坡脚与干土。">岗南驿路</button>
+<button data-id="reeds" data-note="南淀路堤上的低洼处形成断续湿痕。">南淀水堤</button>
+<button data-id="bank" data-note="观察五道河主路与浅水交界的石砾分布。">五道河滩</button>
+<button data-id="low" data-note="在低机位查看近处土面与远处坡地。">林道近景</button>
+</nav>
+<nav aria-label="城镇"><strong>城镇</strong>
+<button data-id="square" data-note="京师保留连续铺装，局部可见砖角剥落、裂缝与缺砖。">京师</button>
+<button data-id="vault" data-note="对照右屯街口两座仓房和路面瓦砾的分布。">右屯</button>
+<button data-id="market" data-note="义州边市两侧受损，通往奉国寺的主路仍可通行。">义州</button>
+<button data-id="wall" data-note="金州卫桥头的焦痕和破开的路面延伸至炮台。">金州卫</button>
+<button data-id="river" data-note="镇江堡江防楼下的街口与通道。">镇江堡</button>
+</nav>
+<nav aria-label="受损院落"><strong>院落</strong>
+<button data-id="store" data-note="西仓露出屋架，坍塌的瓦面与梁木落在院内。">右屯西仓</button>
+<button data-id="shop" data-note="布匹铺保留部分柜台，破口面对街道。">义州布市</button>
+<button data-id="gun" data-note="炮台墙身大面积倒塌，断木压在车架和散砖旁。">金州炮台</button>
+<button data-id="tower" data-note="江防楼上层缺了一侧屋顶，下层仍保留台基。">镇江防楼</button>
+</nav>
+<div class="status"><div id="note" aria-live="polite"></div><div class="links">
+<a id="original" href="field-ridge-before.png">改前原图</a>
+<a id="current" href="field-ridge-after.png">改后原图</a>
+<a id="clear" hidden>查看无遮挡建筑</a>
+</div></div>
+<figure>
+<img id="new" src="field-ridge-after.png" alt="改后画面">
+<img id="old" src="field-ridge-before.png" alt="改前画面">
+<span>改前</span><span>改后</span><b>↔</b>
+<input aria-label="改前画面占比" type="range" min="0" max="100" value="48">
+</figure>
+<footer>左右拖动分界线，或用 Tab 选中画面后按方向键。<small>战损按当前地图的争夺地配置，重载后位置保持一致。</small></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const slider=document.querySelector('input')
+const buttons=[...document.querySelectorAll('button')]
+slider.oninput=()=>document.querySelector('figure').style.setProperty('--part',slider.value+'%')
+function select(button) {
+  for(const other of buttons) other.setAttribute('aria-pressed',String(other===button))
+  const base='field-'+button.dataset.id+'-'
+  el('original').href=el('old').src=base+'before.png'
+  el('current').href=el('new').src=base+'after.png'
+  el('note').textContent=button.dataset.note
+  el('clear').hidden=button.parentNode.getAttribute('aria-label')!=='受损院落'
+  if(!el('clear').hidden)el('clear').href=base+'clear.png'
+}
+for(const button of buttons)button.onclick=()=>select(button)
+select(buttons.find(b=>'#'+b.dataset.id===location.hash)||buttons[0])
+</script>
+</html>

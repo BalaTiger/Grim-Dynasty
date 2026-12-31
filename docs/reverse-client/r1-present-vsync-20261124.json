@@ -1,0 +1,181 @@
+{
+ "schema": "grim-dynasty-r1-present-v1",
+ "status": "RECOVERED. The present path is fully traced, from Engine down to the swapchain call.",
+ "question": "how does the shipped engine present frames, and does it rely on vertical sync to pace the loop",
+ "call_chain": {
+  "GAME::Engine::PresentSurface 0x180076790": {
+   "step_1": "ResourceLoader::Update(*(ResourceLoader**)(this + 0x210))",
+   "step_2": "cVar2 = (*(*(this + 0x1f8) + 0x58))->vtable[0x3d8/8]()   // returns bool",
+   "step_3": "if (cVar2 == 0 && *(this + 0x90) != 0) { (*(*(this + 0x98) + 0x70))->vtable[0xe8/8]() }",
+   "resolution": "this+0x1f8 is a GraphicsEngine. It is not set by the Engine constructor (which only zeroes it), so the graphics engine is injected later."
+  },
+  "GAME::GraphicsEngine::PresentSurface 0x180092d90": {
+   "note": "same two steps, one level lower, on its own this pointer",
+   "step_1": "cVar1 = (*(*(this + 0x58) + 0x3d8/8))()",
+   "step_2": "if (cVar1 == 0 && *(this + 0x90) != 0) { (*(*(this + 0x98) + 0x70))->vtable[0xe8/8]() }",
+   "resolution": "this+0x58 is a GAME::RenderDevice*, assigned by GraphicsEngine::CreateDevice 0x180090db0 from RenderDevice::Create(path, bool). The vtable at +0x3d8 therefore belongs to the loaded renderer plugin, not to Engine.dll, which is why reading Engine.dll's vtables for it returned an unrelated GraphicsFont2 method."
+  },
+  "GAME::GraphicsCanvas::PresentSurface 0x180099c60": {
+   "note": "pure forwarder",
+   "body": "(*(*(this + 0x70) + 0xe8/8))()"
+  }
+ },
+ "what_this_means": {
+  "present_is_conditional": "every path calls a virtual function first and only presents when it returns false. The engine asks a question before every present, so a frame is never submitted unconditionally.",
+  "the_loop_is_not_paced_by_present": "the loop does its own work first (ResourceLoader::Update runs inside the same function, before the present), and the present is the last, conditional step. There is no evidence of the present being the pacing element of the frame.",
+  "no_sync_interval_constant_found": "the swapchain object is reached through two hops of vtable calls (this+0x98 -> +0x70 -> 0xe8), so the literal sync interval argument is not visible in these three functions. It has to be read at the final call site, which is behind a virtual dispatch.",
+  "why_this_matters_for_the_rebuild": "my renderer called Present(syncInterval = 1) every frame and let it pace the loop. When Windows decided the swapchain was occluded it parked that call for three seconds, and since it was unconditional the whole loop stopped. The shipped engine does not have that failure mode because it decides whether to present at all, and its loop work happens before the present rather than waiting on it."
+ },
+ "measured_evidence_in_my_renderer": {
+  "normal": "read=0.00ms draw=0.01ms present=16.6ms  (60 fps, vsync interval)",
+  "stalled": "read=0.00ms draw=0.04ms present=3001.03ms (0.3 fps)",
+  "conclusion": "the entire stall is inside Present; nothing else in the loop is slow. Three seconds is the interval Windows uses for an occluded swapchain."
+ },
+ "unresolved": [
+  "the body of the virtual predicate at Direct3DDevice11 vtable+0x3d8 (the conditional in GraphicsEngine::PresentSurface); the entry was traced to the plugin but its implementation was not decompiled",
+  "the meaning of every bit of the RenderDeviceSettings flags word at +0x14",
+  "how inactiveUpdateRate changes the loop when the window is not focused"
+ ],
+ "artifacts": [
+  "docs/reverse-client/r1-present-vsync-20261124.json"
+ ],
+ "renderer_is_a_plugin": {
+  "engine": "D:\\Steam\\steamapps\\common\\Grim Dawn\\x64\\Engine.dll",
+  "device_loader": "GAME::RenderDevice::Create 0x1801972f0 with FindDeviceLibrary 0x1801973c0 and UnloadLibraries 0x1801974a0",
+  "d3d11_plugin": "D:\\Steam\\steamapps\\common\\Grim Dawn\\x64\\Direct3D11.dll",
+  "d3d11_entries": {
+   "GAME::Direct3DDevice11::PresentSurface 0x180007c40": "the real present",
+   "GAME::Direct3DDevice11::CreateSwapChain 0x180003f70": "creates the swapchain and sets the sync interval"
+  }
+ },
+ "the_actual_present": {
+  "code": "(**(code**)(*swapchain + 0x40))(swapchain, *(undefined4*)(this + 0xe0), 0);",
+  "vtable_offset": "0x40 = IDXGISwapChain::Present",
+  "sync_interval": "read from Direct3DDevice11 + 0xe0, a member, not a literal",
+  "flags": "0"
+ },
+ "where_the_sync_interval_comes_from": {
+  "code": "*(uint*)(this + 0xe0) = (byte)param_1[0x14] >> 1 & 1;",
+  "meaning": "one bit of a flags word in RenderDeviceSettings, at +0x14. Bit 1 is vertical sync.",
+  "same_word_other_bits": "*(uint*)(this + 0x78) = (*(uint*)(param_1 + 0x14) & 4 | 8) >> 2; reads bit 2 of the same word",
+  "settings_file": "%USERPROFILE%\\Documents\\My Games\\Grim Dawn\\Settings\\options.txt",
+  "settings_keys": {
+   "resolution": "2560 1440",
+   "refreshRate": "59951 1000",
+   "syncToRefresh": "true  -> this is the bit that becomes the sync interval",
+   "inactiveUpdateRate": "0"
+  }
+ },
+ "answer_to_the_question": {
+  "short": "the shipped game does vsync, and makes it a setting rather than a constant. syncToRefresh is true in the shipped options file.",
+  "why_it_does_not_stall_like_my_renderer": [
+   "Present is conditional: every layer asks a virtual predicate first and only presents when it returns false.",
+   "The loop does its work before the present: Engine::PresentSurface calls ResourceLoader::Update first, so a stalled present does not stall the work.",
+   "There is a separate setting for the inactive case (inactiveUpdateRate), so the engine has its own policy for the window losing focus instead of relying on the platform to throttle it."
+  ],
+  "what_i_should_copy": "gate the present, do the frame work before it, and drive the frame rate from the loop rather than letting a blocking present set the pace."
+ },
+ "the_present_predicate": {
+  "status": "RECOVERED",
+  "question": "what is the virtual called at RenderDevice vtable+0x3d8 just before every present",
+  "answer": "GAME::RenderDevice::DeviceLost. It returns bool and the present only happens when it returns false.",
+  "how_it_was_found": {
+   "vtable": "GAME::Direct3DDevice11::Direct3DDevice11 0x180004780 does 'lea' on RVA 0x175E8 in .rdata and stores it at [this], so the RenderDevice vtable is RVA 0x175E8.",
+   "slot": "0x3d8 / 8 = 123. Entry 123 resolves to 0x180014842.",
+   "the_entry": "0x180014842 is a thunk: 'ff 25 68 28 00 00' = jmp qword ptr [0x1800170B0], an import slot.",
+   "the_symbol": "Ghidra names the thunk GAME::RenderDevice::DeviceLost, signature 'bool __thiscall RenderDevice::DeviceLost(RenderDevice* this)'.",
+   "the_import_slot": "0x1800170B0 holds 0x20BB8. The import directory of Direct3D11.dll did not resolve that slot to a named module export, so the exact external target stays unresolved and is recorded as such."
+  },
+  "code_in_context": {
+   "GAME::GraphicsEngine::PresentSurface 0x180092d90": "cVar1 = Model->vtable[123](); if (cVar1 == 0 && surface != 0) present();",
+   "GAME::Engine::PresentSurface 0x180076790": "ResourceLoader::Update(...); cVar2 = Model->vtable[123](); if (cVar2 == 0 && surface != 0) present();"
+  },
+  "what_it_means": {
+   "the_present_is_guarded_by_device_lost": "the engine does not present blindly. Every frame it asks whether the D3D device has been lost or removed, and skips the present when it has. A lost device makes Present return immediately with DXGI_ERROR_DEVICE_REMOVED, and the engine's answer is to not call it at all until the device is restored.",
+   "does_it_explain_my_three_second_stall": "No. Device lost is not the same condition as the Windows occlusion throttle. My stall was inside a successful Present call that simply did not return for three seconds, which is the occlusion behaviour, not a device loss.",
+   "so_what_does_transfer_to_my_renderer": [
+    "the frame work happens before the present, not after it",
+    "the present is conditional, so a device level fault never turns into a blocking call",
+    "the frame rate is a property of the loop, not of the blocking present"
+   ]
+  },
+  "unresolved": [
+   "the external target of import slot 0x1800170B0 (0x20BB8); the import directory did not name it",
+   "the body of Direct3DDevice11::DeviceLost beyond the thunk, since the implementation may live in the named import",
+   "how the engine detects a restored device and resumes presenting",
+   "the meaning of every bit of the RenderDeviceSettings flags word at +0x14",
+   "how inactiveUpdateRate changes the loop when the window is not focused"
+  ]
+ },
+ "inactive_update_rate": {
+  "status": "PARTIAL. The option is located and its storage identified; the code that consumes it in the frame loop was not found.",
+  "located": {
+   "string": "'inactiveUpdateRate' in Engine.dll at file offset 0x31C7F8, RVA 0x31D5F8",
+   "only_reference": "one lea at RVA 0x180EA2, inside GAME::Options::Options 0x180180BA0",
+   "registration": "local_70 = 'inactiveUpdateRate'; local_68 = 10; uStack_64 = 0; uStack_60 = 0; FUN_180070c90(this, &local_70);",
+   "what_the_registration_means": "FUN_180070c90 is std::vector::push_back with 0x18 byte elements, so each option record is { const char* name; int id; int type; int value }. inactiveUpdateRate is int option id 10, type 0.",
+   "storage": "GAME::Options::GetInt 0x180183030 returns *(int*)(*(long long*)(this + 0x48) + id*4), so int options live in an array based at Options+0x48 and inactiveUpdateRate is element 10.",
+   "setter": "GAME::Options::SetInt 0x180183040 writes the same expression.",
+   "options_owner": "GAME::Options::Options is constructed at exactly one place, RVA 0x180073943, inside the GAME::Engine setup path, so the Engine owns the Options object.",
+   "measured_value": "options.txt has inactiveUpdateRate = 0"
+  },
+  "not_found": [
+   "no direct callers of Options::GetInt 0x180183030, SetInt, GetBool or GetFloat anywhere in Engine.dll",
+   "no direct callers of Engine::IsUserIdle 0x180075320, Engine::SetIdle 0x180079FC0 or Engine::GetIdle 0x180079FE0",
+   "no direct callers of Engine::PresentSurface 0x180076790 or GraphicsEngine::PresentSurface 0x180092D90",
+   "REA reference search on those addresses returned nothing either, so the call sites are reached through vtables or function pointer tables rather than direct calls"
+  ],
+  "what_was_ruled_out": {
+   "SetIdle_string_in_Game_dll": "Game.dll contains 'SetIdle' but it is ?SetIdle@ControllerMonsterSynergy@GAME@@AEAAXXZ, a monster AI method, not the render idle switch. It was a false lead.",
+   "Engine::Update": "0x1800755C0 is the simulation update (Timer, PhysicsEngine2, SoundManager, AmbianceManager, Jukebox, NavManager, World, LuaManager). It contains no present and no activity handling, so frame pacing is above this call."
+  },
+  "consequence_for_the_vsync_fix": {
+   "what_is_established": "the present path, the sync interval source and the DeviceLost guard are all recovered. The remaining hole is specifically the inactive window policy.",
+   "what_can_still_be_done": "the recovered parts already justify the structural change: work before present, present conditional, loop owns the pace. The inactive policy is what decides whether to keep presenting while the window is not focused.",
+   "honest_position": "the shipped engine clearly has an explicit policy, because the option exists and carries a value, but its consumer was not located, so the policy's behaviour must not be claimed."
+  }
+ },
+ "present_frequency": {
+  "question": "how is the present frequency decided in the shipped game",
+  "short_answer": "There is no frame rate cap anywhere. The frequency is the refresh rate when syncToRefresh is on, and the natural loop speed when it is off. The only other knob is a separate setting for the inactive window.",
+  "no_fps_cap_exists": {
+   "options_file_keys": "the shipped options.txt has 117 lines; the only keys that touch timing are refreshRate, syncToRefresh and inactiveUpdateRate",
+   "no_limit_key": "there is no maxFPS, frameLimit, maxFrameRate or fpsLimit key in the file, and none of those strings exist in any of the 59 binaries in x64",
+   "what_was_found_instead": "maxResourceThreads, which is unrelated (a thread count for resource loading)"
+  },
+  "measured_settings": {
+   "resolution": "2560 1440",
+   "refreshRate": "59951 1000",
+   "syncToRefresh": "true",
+   "inactiveUpdateRate": "0"
+  },
+  "the_two_paths": {
+   "syncToRefresh true": "the sync interval passed to IDXGISwapChain::Present is 1, so the call returns once per refresh. At 59.951Hz that is 16.68ms per frame, which is the 60 fps the game runs at.",
+   "syncToRefresh false": "the sync interval is 0, Present returns as soon as the frame is queued, and the loop's own speed becomes the frame rate. Nothing clamps it."
+  },
+  "where_the_sync_interval_comes_from": {
+   "code": "*(uint*)(this + 0xe0) = (byte)param_1[0x14] >> 1 & 1;",
+   "function": "GAME::Direct3DDevice11::CreateSwapChain 0x180003F70",
+   "entry_point": "GAME::Direct3DDevice11::CreatePrimarySurface 0x180007135, the only caller of CreateSwapChain, taking (EWindow*, RenderDeviceSettings const&)",
+   "meaning": "the settings struct carries a flags word at +0x14; bit 1 of it is vertical sync. The options file key syncToRefresh is what fills that bit."
+  },
+  "inactive_update_rate": {
+   "storage": "int option id 10 at Options+0x48 + 10*4",
+   "consumer": "not found; no direct callers of Options::GetInt and no reference to it from Engine::IsUserIdle, SetIdle or GetIdle",
+   "what_it_is_not": "it is not an fps cap, because no fps cap exists anywhere in the product",
+   "honest_state": "the option exists and is saved, but what the frame loop does with its value was not located, so its behaviour is not claimed"
+  },
+  "what_this_means_for_the_rebuild": {
+   "the_right_structure": "present frequency follows the sync interval, and the loop does not add a cap of its own. That is the whole policy.",
+   "the_bug_in_my_renderer": "I also let Present(syncInterval = 1) pace the loop, which is correct while the window is active, but that same call blocks for three seconds when the window is not the foreground window, and because it is unconditional the loop stops with it. The shipped engine never sits blocked like that because its present is conditional and its work happens first.",
+   "the_fix_that_matches_the_engine": "keep sync interval 1 while the window is foreground; when it is not foreground the platform will not honour that wait usefully, so present with sync interval 0 instead. The loop keeps running, the game logic keeps running, and no frame cap is invented that the shipped game does not have.",
+   "what_not_to_do": "do not add an fps cap setting; the shipped game has none. Do not grab the foreground; the shipped game does not."
+  },
+  "measured_evidence_for_the_stall": {
+   "log": "[present-slow] 3004.8ms hr=0x00000000 fg=other iconic=0 visible=1 topmost=1 rect=0,0,2560,1440",
+   "reading": "Present succeeded (S_OK) after three seconds. The window was visible, not minimised, still topmost and covering the screen, but it was not the foreground window. So the stall is not occlusion, which is what I claimed earlier: it is the composition throttle that applies to a non foreground flip swapchain.",
+   "self_healing": "the same run returned to 59.9 fps after about ten seconds, once the window became foreground again, which is consistent with the above."
+  },
+  "correction": "an earlier revision of this file attributed the three second stall to occlusion. The instrumented run shows visible=1 and topmost=1 throughout, so that attribution was wrong; the deciding field is fg=other."
+ }
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>靠泊核查 · 苏州府与全图各埠</title>
+<style>
+*{box-sizing:border-box}body{background:#101f22;color:#d7ded2;margin:0;font-family:"Microsoft YaHei",sans-serif;line-height:1.6}
+main{width:min(1440px,96%);margin:auto;padding:26px 0 80px}
+h1{font-size:26px;margin:6px 0 8px;color:#f2dfba}p{margin:7px 0 19px;color:#acd0c8}
+header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+a{color:#ffcd80}img{width:min(100%,1120px);display:block;margin:auto}details{margin:18px 0;background:#142729}
+summary{cursor:pointer;padding:12px 16px;color:#f2dfba}
+input,select{background:#1d3537;border:1px solid #496762;color:#e9e3cf;padding:9px 14px;border-radius:4px;font:inherit}
+input{max-width:100%;min-width:270px}input::placeholder{color:#9cc2bc}
+article{overflow:auto;max-height:73vh;margin-top:16px}
+table{font-size:14px;text-align:right;border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:10px;border-bottom:1px solid #305051}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;color:#f2dfba;background:#234142}tr:nth-child(even){background:#162b2e}tr:hover{background:#2b4c4e}
+output{color:#ffcd80}footer{padding-top:12px;color:#9cc2bc;font-size:14px}
+</style>
+<main>
+<header><h1>各埠靠泊核查</h1><a href="pilotage.json">查看原始记录</a></header>
+<p>一行对应一次静态进港检查。苏州府每个泊位分别验南、北水门。外水锚位只验一船长的局部进退，单独列出。</p>
+<details open><summary>苏州府 · 查看或收起转弯图</summary><img src="pilot-turn.png" alt="苏州府两条北门航线的平面转弯范围"></details>
+<nav>
+<input type="search" placeholder="查地点、船型或水系" aria-label="按地点船型或水系查找">
+<select aria-label="检查范围"><option value="berth">从外水到泊位</option><option value="anchor">外水锚位</option><option value="">全部记录</option></select>
+<select aria-label="排序"><option value="-1">苏州置顶</option><option value="9">按余高从小到大</option><option value="10">按余深从小到大</option><option value="8">按半径从小到大</option><option value="11">按离岸距离从小到大</option></select>
+<output></output>
+</nav>
+<article>
+<table>
+<thead><tr><th>地点</th><th>位</th><th>船型</th><th>来向</th><th>进港</th><th>长 × 宽</th><th>吃水</th><th>水上高</th><th>最小半径</th><th>最小余高</th><th>最小余深</th><th>离栈台</th><th>航程</th></tr></thead>
+<tbody><!--RESULTS--></tbody>
+</table>
+</article>
+<footer>尺寸均用场景单位。余高取全程最低上方障碍与船顶之差，余深从船底算至河床。横线表示直行、没有上方构件或没有指定栈台。半径按低速撑篙或拖带设为至少一船长。港外远途、流速、潮汐和操纵动力不在检查范围内。</footer>
+</main>
+<script>
+const search=document.querySelector('input'), [scope,order]=document.querySelectorAll('select'), body=document.querySelector('tbody'), rows=[...body.rows]
+function update(){
+ const matches=rows.filter(r=>(!scope.value||r.dataset.kind===scope.value)&&r.textContent.toLowerCase().includes(search.value.trim().toLowerCase()))
+ const val=r=>parseFloat(r.cells[+order.value].textContent)||Infinity
+ if(+order.value>=0)matches.sort((a,b)=>val(a)-val(b))
+ body.replaceChildren(...matches)
+ document.querySelector('output').textContent=matches.length+' 条记录'
+}
+for(const item of [search,scope,order])item.oninput=update
+update()
+</script>
+</html>

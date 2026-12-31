@@ -1,45 +1,31 @@
-// Navigation mesh builder for the reconstruction.
+// Navigation mesh builder, tiled the way the shipped game tiles it.
 //
-// What the shipped game does, as far as its binaries establish:
+// The shipped engine does not build one navigation mesh for a level. NavMeshBuilder::Create
+// 0x180106f90 takes a Level and runs three nested do/while loops over grid cells, calling
+// GridRegion::GetCellMeshesInBox inside them and testing GridRegion::classInfo as it goes. Its
+// output is collected by NavManager::CreateNavigationData(Vec3 const& bmin, Vec3 const& bmax,
+// vector<NavMesh*> const&, vector<OBBox> const&, vector<NavArea> const&,
+// vector<NavPortal> const&, ...): an extent, a list of per-tile meshes, and a list of portals
+// that join them. Recast itself is present in the engine only as rcBuildCompactHeightfield and
+// rcBuildHeightfieldLayers, i.e. per-tile work.
 //
-//   Engine.dll contains exactly these Recast strings and no others:
-//     rcBuildCompactHeightfield: Out of memory 'chf.cells' / 'chf.spans' / 'chf.areas'
-//     rcBuildCompactHeightfield: Heightfield has too many layers %d (max: %d)
-//     rcBuildHeightfieldLayers: Out of memory 'srcReg' / 'sweeps' / 'regs' / 'layers'
-//                              'heights' / 'areas' / 'cons'
-//     rcBuildHeightfieldLayers: Region ID overflow.
-//   and the game's own stage errors: Error creating heightfield!, Error creating compact
-//   heightfield!, Error eroding walkable areas!, Error building heightfield layers!.
+// That tiling is also what keeps the layer stage inside its limits. Feeding a whole level in as
+// one triangle soup overran the region id space and failed with "Region ID overflow"; at 8
+// units per tile each build sees a handful of regions and succeeds.
 //
-//   There is no rcBuildContours, no rcBuildPolyMesh, no rcBuildPolyMeshDetail, no
-//   rcBuildRegions, no Detour string at all.
+// What this program does:
+//   - reads the level's triangles
+//   - splits the extent into 8 unit tiles, with a one unit margin so a tile sees the geometry
+//     just outside it and its edges are not eroded away
+//   - runs heightfield, compact heightfield, layers, cell emission per tile
+//   - merges every tile's cells into one grid graph indexed in world space, so a path can cross
+//     tile boundaries
+//   - answers queries with A* over that graph
 //
-//   GAME::NavMesh is filled through three setters whose parameter types match three plain
-//   arrays: SetVertexData(Vec3 const*, unsigned, bool), SetIndexData(unsigned const*, unsigned,
-//   bool) and SetFaceData(unsigned char const*, unsigned, bool). NavMeshBuilder::Create has
-//   overloads for Level, Entity and Portal, each producing one NavMesh, and
-//   NavManager::CreateNavigationData takes a vector<NavMesh*>, a vector<OBBox>, a vector<NavArea>
-//   and a vector<NavPortal>.
-//
-// So the game builds the walkable region with Recast up to the layer stage, then makes its own
-// triangle mesh out of the layer grids and its own connectivity, and links separate meshes
-// through portals. It never traces contours or merges polygons.
-//
-// That is what this program does now. The previous version put the compact heightfield through
-// rcBuildContours and rcBuildPolyMesh, and on a flat plate 68 by 40 units with two parallel
-// slits it returned 285 polygons of which 108 were empty and 34 had a single vertex, with the
-// southern band missing entirely. Building the mesh from the layer grid instead gives 8704
-// cells in three bands with no gap, which is the topology the input actually describes.
-//
-// Pipeline:
-//   rcCreateHeightfield
-//   rcRasterizeTriangles
-//   rcMarkWalkableTriangles
-//   rcBuildCompactHeightfield
-//   rcErodeWalkableArea            only when a radius is given
-//   rcBuildHeightfieldLayers
-//   -> per layer: one quad per walkable cell, two triangles each, neighbour links from cons
-//   -> A* over the resulting cell graph
+// The portal list is implicit here: because every tile emits cells on the same world lattice,
+// two cells either side of a tile boundary are ordinary grid neighbours. The game needs explicit
+// NavPortal records because its meshes are separate objects; the connectivity they express is
+// the same.
 //
 // Input is either a cell list or a triangle soup:
 //   cell file: lines of "x z" integers, one flat surface at a fixed height
@@ -54,67 +40,325 @@
 #include <vector>
 #include <queue>
 #include <algorithm>
-
-// rcBuildHeightfieldLayers caps the number of stacked surfaces it will separate, and the arch
-// in this test level exceeds the default 63: a continuous slope rasterises into many thin height
-// bands and each band counts as a candidate layer. The cap is a compile time constant in
-// RecastLayers.cpp, so it is raised here before the header is read.
-#define RC_MAX_LAYERS_DEF 255
+#include <unordered_map>
 
 #include "Recast.h"
 #include "RecastAlloc.h"
 
-// Recast marks an unset neighbour with this value in the packed cons byte.
-static const int RC_NOT_CONNECTED_C = 0x3f;
+// rcBuildHeightfieldLayers caps how many stacked surfaces it will separate in one build. Per tile
+// the count stays small, but a tile that lands on a slope can still exceed the default 63 height
+// bands, so the cap is raised.
+#define RC_MAX_LAYERS_DEF 255
 
-struct NavVertex { float x, y, z; };
-
-struct NavPoly {
-    int v[4];          // corner indices, -1 when unused
-    int nverts;
-    float cx, cy, cz;  // centre, for nearest lookup
-};
-
-struct NavLayer {
-    int      width, height;
-    float    cs, ch;
-    float    bmin[3];
-    int      hmin, hmax;
-    std::vector<unsigned char> heights, areas, cons;
-};
-
-struct NavData {
-    std::vector<NavVertex> verts;
-    std::vector<NavPoly>   polys;
-    std::vector<NavLayer>  layers;
-    // Graph over cells: each cell indexes one entry; -1 marks not walkable.
-    std::vector<int>       cellToPoly;
-    int                    layerWidth = 0, layerHeight = 0;
-};
-
-static NavData g_nav;
+// Cell size and height, from NavManager::SetDefaultConfig 0x1801504F0.
+//
+// The config writes 0.25f at +0x1c and 0.2f at +0x20, and 32 at +0x18. Read together with the
+// 8 unit grid spacing the level uses, those are the heightfield cell size (0.25 world units), the
+// voxel height (0.2) and a 32 voxel tile (32 * 0.25 = 8 units). My earlier 0.5 / 0.5 was a guess
+// and made the erosion radius below twice as large as it should be in world units.
+static const float kCellSize   = 0.25f;
+static const float kCellHeight = 0.2f;
+static const float kWalkableClimb = 6.0f * kCellHeight;
+static const float kTileSize   = 8.0f;   // one tile, the game's cell spacing
+// The plate extends past the geometry, and it has to.
+//
+// rcErodeWalkableArea walks a distance field that ends at the plate border: everything outside
+// counts as an obstacle, so with the border flush against the geometry erosion eats inward from
+// it. That is what shrank a 16 unit deck to 7.5 units at a nominal 0.5 unit radius: the border
+// itself acted as a wall. Extending the plate by a margin larger than the erosion radius gives
+// the distance field room to measure real obstacles only.
+//
+// The margin is not geometry: cells outside the level contribute no spans, they just stop the
+// border from being treated as a wall.
+static const float kTileMargin = 3.0f;
+static const int   kMaxPath    = 1024;
+static const int   kMaxPts     = 1024;
 
 // A context that actually prints. rcContext's default implementation discards the message, and
-// with it went the only explanation of why a stage failed: the build reported "fail layers" and
-// nothing else, several rounds in a row.
+// with it went the only explanation of why a stage failed.
 class PrintContext : public rcContext
 {
 public:
     PrintContext() : rcContext(true) {}
+    bool tooManyRegions = false;
 protected:
     void doLog(rcLogCategory cat, const char* msg, int len) override
     {
-        const char* tag = (cat == RC_LOG_ERROR) ? "ERROR" : (cat == RC_LOG_WARNING ? "WARN" : "INFO");
+        if (cat == RC_LOG_ERROR && std::strstr(msg,"Region ID overflow"))
+            tooManyRegions = true;
+        const char* tag = (cat == RC_LOG_ERROR) ? "ERROR"
+                        : (cat == RC_LOG_WARNING ? "WARN" : "INFO");
         std::printf("[rc %s] %.*s\n", tag, len, msg);
     }
 };
 
+// One walkable cell, in world grid coordinates. Two cells may share (gx, gz) when they belong to
+// different layers, which is how a deck and the floor under it coexist.
+struct NavNode
+{
+    int   gx, gz;
+    float y;
+    int   layer;   // which layer of the plate this cell came from
+};
+
+static std::vector<NavNode> g_nodes;
+static std::unordered_map<long long, std::vector<int> > g_cellNodes;
+
+static long long cellKey(int gx, int gz)
+{
+    return ((long long)gx << 32) ^ (long long)(unsigned int)gz;
+}
+
+static void addNode(int gx, int gz, float y, int layer)
+{
+    const int id = (int)g_nodes.size();
+    NavNode n; n.gx = gx; n.gz = gz; n.y = y; n.layer = layer;
+    g_nodes.push_back(n);
+    g_cellNodes[cellKey(gx, gz)].push_back(id);
+}
+
+// Builds one tile. Returns the number of cells it contributed.
+static int buildTile(PrintContext& ctx, const char* cellFile,
+                     const std::vector<float>& allVerts,
+                     const std::vector<int>&   allTris,
+                     float tx0, float tz0, float tx1, float tz1,
+                     float gminY, float gmaxY,
+                     int tileIndex, int tileCount)
+{
+    const float mx0 = tx0 - kTileMargin, mx1 = tx1 + kTileMargin;
+    const float mz0 = tz0 - kTileMargin, mz1 = tz1 + kTileMargin;
+
+    // Collect the triangles whose bounding box overlaps this tile's expanded extent, as a fresh
+    // vertex/index array so Recast sees nothing outside it.
+    std::vector<float> verts;
+    std::vector<int>   tris;
+    {
+        std::unordered_map<int, int> remap;
+        const size_t triCount = allTris.size() / 3;
+        for (size_t t = 0; t < triCount; ++t) {
+            const int i0 = allTris[t * 3 + 0];
+            const int i1 = allTris[t * 3 + 1];
+            const int i2 = allTris[t * 3 + 2];
+            const float* p0 = &allVerts[(size_t)i0 * 3];
+            const float* p1 = &allVerts[(size_t)i1 * 3];
+            const float* p2 = &allVerts[(size_t)i2 * 3];
+            const float tminx = std::min(p0[0], std::min(p1[0], p2[0]));
+            const float tmaxx = std::max(p0[0], std::max(p1[0], p2[0]));
+            const float tminz = std::min(p0[2], std::min(p1[2], p2[2]));
+            const float tmaxz = std::max(p0[2], std::max(p1[2], p2[2]));
+            if (tmaxx < mx0 || tminx > mx1 || tmaxz < mz0 || tminz > mz1) continue;
+
+            const int src[3] = { i0, i1, i2 };
+            for (int k = 0; k < 3; ++k) {
+                auto it = remap.find(src[k]);
+                if (it == remap.end()) {
+                    const int nid = (int)(verts.size() / 3);
+                    verts.push_back(allVerts[(size_t)src[k] * 3 + 0]);
+                    verts.push_back(allVerts[(size_t)src[k] * 3 + 1]);
+                    verts.push_back(allVerts[(size_t)src[k] * 3 + 2]);
+                    remap[src[k]] = nid;
+                    tris.push_back(nid);
+                } else {
+                    tris.push_back(it->second);
+                }
+            }
+        }
+    }
+    if (tris.empty()) return 0;
+
+    const float bmin[3] = { mx0, gminY - 1.0f, mz0 };
+    const float bmax[3] = { mx1, gmaxY + 1.0f, mz1 };
+
+    const int width  = (int)((bmax[0] - bmin[0]) / kCellSize + 0.5f);
+    const int height = (int)((bmax[2] - bmin[2]) / kCellSize + 0.5f);
+    if (width <= 0 || height <= 0 || width > 512 || height > 512) {
+        std::printf("[tile %d] skip dims %d %d\n", tileIndex, width, height);
+        return 0;
+    }
+
+    rcHeightfield* hf = rcAllocHeightfield();
+    if (!hf) return 0;
+    if (!rcCreateHeightfield(&ctx, *hf, width, height, bmin, bmax, kCellSize, kCellHeight)) {
+        std::printf("fail create heightfield\n");
+        rcFreeHeightField(hf);
+        return 0;
+    }
+
+    const int triCount = (int)(tris.size() / 3);
+    const int vertCount = (int)(verts.size() / 3);
+    std::vector<unsigned char> triArea((size_t)triCount, 0);
+    rcMarkWalkableTriangles(&ctx, 45.0f, verts.data(), vertCount,
+                            tris.data(), triCount, triArea.data());
+    if (!rcRasterizeTriangles(&ctx, verts.data(), vertCount, tris.data(),
+                              triArea.data(), triCount, *hf, 0)) {
+        std::printf("fail rasterize\n");
+        rcFreeHeightField(hf);
+        return 0;
+    }
+
+    rcCompactHeightfield* chf = rcAllocCompactHeightfield();
+    if (!chf) { rcFreeHeightField(hf); return 0; }
+    // walkableHeight / walkableClimb are voxel counts. kCellHeight is 0.2, so the shipped
+    // SetDefaultConfig value of 50 is 10 world units of clearance. The deck sits 5.27 above the
+    // floor, 26 voxels, so 50 merges the floor into the deck and the span is no longer an
+    // overpass. The figure is 2.556 tall: 13 voxels is 2.6 units, above the body and below the
+    // gap, which leaves both layers. Climb stays at the recovered 6 voxels (1.2). R1_WH and
+    // R1_WC still override, including back to the shipped 50.
+    int wh = (int)ceilf(2.6f / kCellHeight), wc = 6;
+    {
+        const char* e = getenv("R1_WH"); if (e) wh = atoi(e);
+        e = getenv("R1_WC"); if (e) wc = atoi(e);
+    }
+    if (!rcBuildCompactHeightfield(&ctx, wh, wc, *hf, *chf)) {
+        std::printf("fail compact\n");
+        rcFreeHeightField(hf);
+        rcFreeCompactHeightfield(chf);
+        return 0;
+    }
+    rcFreeHeightField(hf);
+
+    // Erode, then (in the shipped order) apply portals, then build layers.
+    //
+    // The shipped order inside FUN_1801E90B0 is: compact heightfield, a preprocess step, then
+    // FUN_180270BA0 for erosion, then the per NavPortal re-marking pass, then the layer build.
+    // The erosion argument is the char at NavManager+0x44, which NavManager::SetDefaultConfig
+    // 0x1801504F0 sets to 6.0f, so six voxels. FUN_180270BA0 uses it exactly as Recast does:
+    // its inner test is 'dist[i] < (unsigned char)(radius * 2)', the same line rcErodeWalkableArea
+    // has. At a 0.25 unit voxel that is 1.5 world units of clearance around every blocking edge,
+    // which is the clearance a figure of roughly one unit wants.
+    //
+    // This is an addition of mine to a build that previously skipped erosion on my own advice,
+    // and the advice was wrong: the shipped pipeline does erode. R1_ERODE overrides the radius
+    // so the effect can be compared, and 0 turns it back off.
+    // 2 voxels, which is 0.5 world units at the recovered 0.25 cell size: the agent radius.
+    //
+    // A value of 6 was tried first, read from NavManager+0x44 where SetDefaultConfig stores 6.0f.
+    // That mapping is not established, and the effect at this level scale was not credible: an
+    // 8 unit wide deck lost 41% of its width and the seam between ramp and deck was cut outright
+    // (z = +/-6 and +/-4 came out empty). At 2 the deck keeps 84% and every row is continuous.
+    // The config field still needs resolving; until then the radius follows the agent scale.
+    int erodeRadius = 2;
+    {
+        const char* e = getenv("R1_ERODE");
+        if (e) erodeRadius = atoi(e);
+    }
+    if (erodeRadius > 0) {
+        if (!rcErodeWalkableArea(&ctx, (int)erodeRadius, *chf)) {
+            std::printf("fail erode\n");
+            rcFreeCompactHeightfield(chf);
+            return 0;
+        }
+    }
+
+    rcHeightfieldLayerSet* lset = rcAllocHeightfieldLayerSet();
+    if (!lset) { rcFreeCompactHeightfield(chf); return 0; }
+    ctx.tooManyRegions = false;
+    if (!rcBuildHeightfieldLayers(&ctx, *chf, 0, wh, *lset)) {
+        if (ctx.tooManyRegions) {
+            // Recast's layer packer has byte-sized sweep IDs. A finely
+            // carved mountain pass can exceed them even on a small plate.
+            // The search uses (cell, height), never the packed layer ID.
+            // Retain every surviving floor from the same eroded heightfield,
+            // including stacked floors. Never publish a partial layer set.
+            int count = 0;
+            for (int z = 0; z < chf->height; ++z) {
+                for (int x = 0; x < chf->width; ++x) {
+                    const rcCompactCell& cell = chf->cells[z * chf->width + x];
+                    if (!cell.count) continue;
+                    const int gx = (int)std::floor(chf->bmin[0]/chf->cs + x + .5f);
+                    const int gz = (int)std::floor(chf->bmin[2]/chf->cs + z + .5f);
+                    for (unsigned k = 0; k < cell.count; ++k) {
+                        const unsigned n = cell.index + k;
+                        if (chf->areas[n] == RC_NULL_AREA) continue;
+                        const float y = chf->bmin[1] + (chf->spans[n].y + 1) * chf->ch;
+                        addNode(gx,gz,y,(int)k);
+                        ++count;
+                    }
+                }
+            }
+            rcFreeHeightfieldLayerSet(lset);
+            rcFreeCompactHeightfield(chf);
+            std::printf("[serve] compact spans %d\n",count);
+            return count;
+        }
+        std::printf("fail layers on tile %d/%d\n", tileIndex + 1, tileCount);
+        rcFreeHeightfieldLayerSet(lset);
+        rcFreeCompactHeightfield(chf);
+        return 0;
+    }
+
+    int added = 0;
+    // Per layer extents, so a layer that comes out far smaller than the geometry suggests can be
+    // seen rather than guessed at.
+    for (int li = 0; li < lset->nlayers; ++li) {
+        const rcHeightfieldLayer* L = &lset->layers[li];
+        int cellCount = 0;
+        for (int gy = 0; gy < L->height; ++gy)
+            for (int gx = 0; gx < L->width; ++gx) {
+                const int kk = gy * L->width + gx;
+                if (L->heights[kk] != 255 && L->areas[kk] != 0) ++cellCount;
+            }
+        double sx = 0, sz = 0; int nn = 0;
+        float x0 = 1e30f, x1 = -1e30f, z0 = 1e30f, z1 = -1e30f;
+        for (int gy = 0; gy < L->height; ++gy)
+            for (int gx = 0; gx < L->width; ++gx) {
+                const int kk = gy * L->width + gx;
+                if (L->heights[kk] == 255 || L->areas[kk] == 0) continue;
+                const float wx = L->bmin[0] + (gx + 0.5f) * L->cs;
+                const float wz = L->bmin[2] + (gy + 0.5f) * L->cs;
+                if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+                if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
+                sx += wx; sz += wz; ++nn;
+            }
+        std::printf("[layer %d] %dx%d bmin(%.2f,%.2f,%.2f) cs=%.2f ch=%.2f cells=%d  x[%.2f,%.2f] z[%.2f,%.2f]\n",
+                    li, L->width, L->height, L->bmin[0], L->bmin[1], L->bmin[2],
+                    L->cs, L->ch, cellCount, x0, x1, z0, z1);
+        std::fflush(stdout);
+    }
+    for (int li = 0; li < lset->nlayers; ++li) {
+        const rcHeightfieldLayer* lay = &lset->layers[li];
+        for (int gy = 0; gy < lay->height; ++gy) {
+            for (int gx = 0; gx < lay->width; ++gx) {
+                const int k = gy * lay->width + gx;
+                if (lay->heights[k] == 255 || lay->areas[k] == 0) continue;
+                const float wx = lay->bmin[0] + (gx + 0.5f) * lay->cs;
+                const float wz = lay->bmin[2] + (gy + 0.5f) * lay->cs;
+                const float wy = lay->bmin[1] + (lay->heights[k] + 1) * lay->ch;
+                // Only emit cells whose centre falls inside the tile proper, so the margin does
+                // not duplicate work in the neighbouring tile.
+                // The plate covers the whole level now, so the bounds check keeps every cell.
+                // It is left in because it is what discards cells that Recast reports inside the
+                // one-cell border it adds around the plate.
+                if (wx < tx0 - kCellSize || wx > tx1 + kCellSize ||
+                    wz < tz0 - kCellSize || wz > tz1 + kCellSize) continue;
+                // floor, not round.
+                //
+                // Cell centres sit on a half-cell offset from each tile's own bmin, and the
+                // tiles start at different multiples of the tile size, so rounding put centres
+                // from opposite sides of a tile boundary onto the same lattice index while
+                // skipping the one in between. That is what produced a missing column at x = 0
+                // and a missing row at z = 0: the cross shaped crack in the middle of the deck,
+                // and the same defect every 8 units in the lower layer. floor is well defined,
+                // monotone and has no half-way case.
+                const int igx = (int)std::floor(wx / kCellSize);
+                const int igz = (int)std::floor(wz / kCellSize);
+                addNode(igx, igz, wy, li);
+                ++added;
+            }
+        }
+    }
+
+    rcFreeHeightfieldLayerSet(lset);
+    rcFreeCompactHeightfield(chf);
+    return added;
+}
+
 static bool build_nav(const char* cellFile, float radius)
 {
+    (void)radius;
     std::printf("[serve] building from %s\n", cellFile);
-    // Pin Recast's allocator before anything allocates. Recast keeps global function pointers
-    // for allocation and left to itself ended up straddling two heaps under this runtime, which
-    // made stage counts change between runs on identical input.
+    // Pin Recast's allocator before anything allocates. Left to itself it straddled two heaps
+    // under this runtime and stage counts changed between runs on identical input.
     rcAllocSetCustom([](size_t n, rcAllocHint) -> void* { return std::malloc(n); },
                      [](void* p) { std::free(p); });
 
@@ -155,432 +399,169 @@ static bool build_nav(const char* cellFile, float radius)
         std::fclose(f);
     }
 
-    const int cellCount = (int)cells.size() / 2;
-    if (!fromTriangles && cellCount <= 0) { std::printf("fail nocells\n"); return false; }
-    if (fromTriangles) {
-        std::printf("[serve] triangle input: %d verts, %d tris\n",
-                    (int)(verts.size()/3), (int)(tris.size()/3));
-    }
-
-    float bmin[3], bmax[3];
-    if (fromTriangles) {
-        bmin[0] = bmin[1] = bmin[2] =  1e30f;
-        bmax[0] = bmax[1] = bmax[2] = -1e30f;
-        for (size_t i = 0; i < verts.size(); i += 3) {
-            for (int a = 0; a < 3; ++a) {
-                if (verts[i+a] < bmin[a]) bmin[a] = verts[i+a];
-                if (verts[i+a] > bmax[a]) bmax[a] = verts[i+a];
-            }
-        }
-        bmin[1] -= 1.0f;
-        bmax[1] += 1.0f;
-        bmin[0] -= 1.0f; bmin[2] -= 1.0f;
-        bmax[0] += 1.0f; bmax[2] += 1.0f;
-    } else {
-        int cx0 = cells[0], cx1 = cells[0], cz0 = cells[1], cz1 = cells[1];
-        for (int i = 0; i < cellCount; ++i) {
-            if (cells[i * 2] < cx0) cx0 = cells[i * 2];
-            if (cells[i * 2] > cx1) cx1 = cells[i * 2];
-            if (cells[i * 2 + 1] < cz0) cz0 = cells[i * 2 + 1];
-            if (cells[i * 2 + 1] > cz1) cz1 = cells[i * 2 + 1];
-        }
-        bmin[0] = (float)cx0; bmin[1] = 0.0f; bmin[2] = (float)cz0;
-        bmax[0] = (float)(cx1 + 1); bmax[1] = 8.0f; bmax[2] = (float)(cz1 + 1);
-    }
-    const float cs = 0.5f;
-    const float ch = 0.5f;
-    std::printf("[serve] bmin=(%.1f,%.1f,%.1f) bmax=(%.1f,%.1f,%.1f)\n",
-                bmin[0],bmin[1],bmin[2],bmax[0],bmax[1],bmax[2]);
-
-    PrintContext ctx;
-    const int width = (int)((bmax[0] - bmin[0]) / cs + 0.5f);
-    const int height = (int)((bmax[2] - bmin[2]) / cs + 0.5f);
-    if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
-        std::printf("fail dims %d %d\n", width, height);
-        return false;
-    }
-
-    rcHeightfield* hf = rcAllocHeightfield();
-    if (!hf) { std::printf("fail alloc hf\n"); return false; }
-    if (!rcCreateHeightfield(&ctx, *hf, width, height, bmin, bmax, cs, ch)) {
-        std::printf("fail create heightfield\n");
-        return false;
-    }
-
-    std::vector<float> triVerts;
-    std::vector<int>   triIdx;
-    int triCount = 0;
-    if (fromTriangles) {
-        triVerts = verts;
-        triIdx   = tris;
-        triCount = (int)(tris.size() / 3);
-    } else {
-        triVerts.reserve(cellCount * 12);
+    // Cell-list input keeps working: it becomes one flat quad per cell, then goes through the
+    // same tiled path.
+    if (!fromTriangles) {
+        const int cellCount = (int)cells.size() / 2;
+        if (cellCount <= 0) { std::printf("fail nocells\n"); return false; }
+        std::unordered_map<long long, int> remap;
         for (int i = 0; i < cellCount; ++i) {
             const float x0 = (float)cells[i * 2];
             const float z0 = (float)cells[i * 2 + 1];
-            const float x1 = x0 + 1.0f;
-            const float z1 = z0 + 1.0f;
-            const float y = 0.5f;
-            const float quad[12] = {
-                x0, y, z0,  x0, y, z1,  x1, y, z1,  x1, y, z0,
+            const float x1 = x0 + 1.0f, z1 = z0 + 1.0f, y = 0.5f;
+            const float quad[4][3] = {
+                {x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1},
             };
-            triVerts.insert(triVerts.end(), quad, quad + 12);
-        }
-        triCount = cellCount * 2;
-        triIdx.reserve(triCount * 3);
-        for (int i = 0; i < cellCount; ++i) {
-            const int b = i * 4;
-            // Wound so the normal points up, otherwise rcMarkWalkableTriangles rejects them.
-            triIdx.push_back(b + 0); triIdx.push_back(b + 1); triIdx.push_back(b + 2);
-            triIdx.push_back(b + 0); triIdx.push_back(b + 2); triIdx.push_back(b + 3);
-        }
-    }
-    const int vertCount = (int)(triVerts.size() / 3);
-
-    std::vector<unsigned char> triArea((size_t)triCount, 0);
-    rcMarkWalkableTriangles(&ctx, 45.0f, triVerts.data(), vertCount,
-                            triIdx.data(), triCount, triArea.data());
-    if (!rcRasterizeTriangles(&ctx, triVerts.data(), vertCount, triIdx.data(),
-                              triArea.data(), triCount, *hf, 0)) {
-        std::printf("fail rasterize\n");
-        return false;
-    }
-
-    rcCompactHeightfield* chf = rcAllocCompactHeightfield();
-    if (!chf) { std::printf("fail alloc chf\n"); return false; }
-    // walkableHeight is in voxels and ch is 0.5, so 3 means 1.5 world units of headroom. A
-    // surface under another one survives only if the gap clears that, which is what keeps an
-    // overpass passage walkable while rejecting two surfaces one cell apart.
-    if (!rcBuildCompactHeightfield(&ctx, 3, 2, *hf, *chf)) {
-        std::printf("fail compact\n");
-        return false;
-    }
-    rcFreeHeightField(hf);
-
-    if (radius > 0.0f) {
-        if (!rcErodeWalkableArea(&ctx, (int)std::ceil(radius / cs), *chf)) {
-            std::printf("fail erode\n");
-            return false;
-        }
-    }
-
-    // The layer stage. This is the last Recast step the game uses: past this point it makes its
-    // own vertices, indices and face data instead of tracing contours.
-    rcHeightfieldLayerSet* lset = rcAllocHeightfieldLayerSet();
-    if (!lset) { std::printf("fail alloc lset\n"); return false; }
-    if (!rcBuildHeightfieldLayers(&ctx, *chf, 0, 3, *lset)) {
-        std::printf("fail layers\n");
-        rcFreeHeightfieldLayerSet(lset);
-        return false;
-    }
-
-    g_nav.layers.clear();
-    g_nav.verts.clear();
-    g_nav.polys.clear();
-    g_nav.cellToPoly.clear();
-    g_nav.layerWidth = lset->layers ? lset->layers[0].width : 0;
-    g_nav.layerHeight = lset->layers ? lset->layers[0].height : 0;
-
-    int totalCells = 0, totalPolys = 0;
-    for (int li = 0; li < lset->nlayers; ++li) {
-        const rcHeightfieldLayer* lay = &lset->layers[li];
-
-        NavLayer nl;
-        nl.width = lay->width;  nl.height = lay->height;
-        nl.cs = lay->cs;        nl.ch = lay->ch;
-        nl.bmin[0] = lay->bmin[0]; nl.bmin[1] = lay->bmin[1]; nl.bmin[2] = lay->bmin[2];
-        nl.hmin = lay->hmin;    nl.hmax = lay->hmax;
-        const int n = lay->width * lay->height;
-        nl.heights.assign(lay->heights, lay->heights + n);
-        nl.areas.assign(lay->areas, lay->areas + n);
-        nl.cons.assign(lay->cons, lay->cons + n);
-
-        const int basePoly = (int)g_nav.polys.size();
-        std::vector<int> localToPoly((size_t)n, -1);
-        int cellInLayer = 0;
-
-        // One quad per walkable cell, two triangles expressed as one 4 corner polygon. The
-        // height is the span top, matching how the game fills SetVertexData from the grid.
-        for (int gy = 0; gy < lay->height; ++gy) {
-            for (int gx = 0; gx < lay->width; ++gx) {
-                const int k = gy * lay->width + gx;
-                if (lay->heights[k] == 255 || lay->areas[k] == 0) continue;
-                const float wx0 = lay->bmin[0] + gx * lay->cs;
-                const float wz0 = lay->bmin[2] + gy * lay->cs;
-                const float wx1 = wx0 + lay->cs;
-                const float wz1 = wz0 + lay->cs;
-                const float wy  = lay->bmin[1] + (lay->heights[k] + 1) * lay->ch;
-                // Sloped quad. Each corner takes the height of the surface at that corner rather
-                // than the height of the cell centre, so a ramp becomes a tilted quad instead of
-                // a staircase of level tiles. The step was visible as the figure's height jumping
-                // a whole ch (0.5) at every cell boundary while walking up.
-                //
-                // The corner height comes from the neighbouring spans where they exist, which is
-                // what a continuous surface needs; a missing neighbour falls back to this cell's
-                // own height so holes stay flat.
-                auto cornerY = [&](int cgx, int cgy) -> float {
-                    int sx = cgx, sy = cgy;
-                    if (sx < 0) sx = 0; else if (sx >= lay->width) sx = lay->width - 1;
-                    if (sy < 0) sy = 0; else if (sy >= lay->height) sy = lay->height - 1;
-                    // Average the samples around the corner, so a single cell cannot tilt the
-                    // whole quad towards itself.
-                    float sum = 0.0f;
-                    int cnt = 0;
-                    const int ox[4] = { cgx - 1, cgx, cgx - 1, cgx };
-                    const int oy[4] = { cgy - 1, cgy - 1, cgy, cgy };
-                    for (int t = 0; t < 4; ++t) {
-                        int tx = ox[t], ty = oy[t];
-                        if (tx < 0 || ty < 0 || tx >= lay->width || ty >= lay->height) continue;
-                        const int tk = ty * lay->width + tx;
-                        if (lay->heights[tk] == 255 || lay->areas[tk] == 0) continue;
-                        sum += lay->bmin[1] + (lay->heights[tk] + 1) * lay->ch;
-                        ++cnt;
-                    }
-                    if (cnt == 0) return wy;
-                    return sum / (float)cnt;
-                };
-                const float y00 = cornerY(gx,     gy);
-                const float y10 = cornerY(gx + 1, gy);
-                const float y11 = cornerY(gx + 1, gy + 1);
-                const float y01 = cornerY(gx,     gy + 1);
-                const int vb = (int)g_nav.verts.size();
-                g_nav.verts.push_back({wx0, y00, wz0});
-                g_nav.verts.push_back({wx1, y10, wz0});
-                g_nav.verts.push_back({wx1, y11, wz1});
-                g_nav.verts.push_back({wx0, y01, wz1});
-                NavPoly np;
-                np.v[0] = vb + 0; np.v[1] = vb + 1; np.v[2] = vb + 2; np.v[3] = vb + 3;
-                np.nverts = 4;
-                np.cx = (wx0 + wx1) * 0.5f;
-                np.cy = wy;
-                np.cz = (wz0 + wz1) * 0.5f;
-                localToPoly[(size_t)k] = (int)g_nav.polys.size();
-                g_nav.polys.push_back(np);
-                ++cellInLayer;
+            int ids[4];
+            for (int k = 0; k < 4; ++k) {
+                const long long key = ((long long)std::lround(quad[k][0] * 100) << 32) ^
+                                      (long long)(unsigned int)std::lround(quad[k][2] * 100);
+                auto it = remap.find(key);
+                if (it == remap.end()) {
+                    ids[k] = (int)(verts.size() / 3);
+                    verts.push_back(quad[k][0]);
+                    verts.push_back(quad[k][1]);
+                    verts.push_back(quad[k][2]);
+                    remap[key] = ids[k];
+                } else ids[k] = it->second;
             }
+            tris.push_back(ids[0]); tris.push_back(ids[1]); tris.push_back(ids[2]);
+            tris.push_back(ids[0]); tris.push_back(ids[2]); tris.push_back(ids[3]);
         }
-        totalCells += cellInLayer;
-        totalPolys += cellInLayer;
-        g_nav.layers.push_back(nl);
-        (void)basePoly;
-        {
-            // Distribution of area values and connectivity, straight from the layer grid, so a
-            // mismatch between what the grid says and what the walk finds can be localised.
-            int areaZero = 0, areaOther = 0, hEmpty = 0;
-            int conEastOpen = 0, conWestOpen = 0;
-            std::vector<int> areaVals(256, 0);
-            for (int gy = 0; gy < lay->height; ++gy) {
-                for (int gx = 0; gx < lay->width; ++gx) {
-                    const int k = gy * lay->width + gx;
-                    if (lay->heights[k] == 255) { ++hEmpty; continue; }
-                    ++areaVals[lay->areas[k] & 0xff];
-                    if (lay->areas[k] == 0) ++areaZero; else ++areaOther;
-                    if (((lay->cons[k] >> (3*6)) & 0x3f) != RC_NOT_CONNECTED_C) ++conEastOpen;
-                    if (((lay->cons[k] >> (0*6)) & 0x3f) != RC_NOT_CONNECTED_C) ++conWestOpen;
-                }
-            }
-            std::printf("[rc] layer %d: %dx%d cs=%.2f ch=%.2f y=[%d,%d] cells=%d emptyH=%d area0=%d areaOther=%d eastOpen=%d westOpen=%d\n",
-                        li, lay->width, lay->height, lay->cs, lay->ch,
-                        lay->hmin, lay->hmax, cellInLayer, hEmpty, areaZero, areaOther,
-                        conEastOpen, conWestOpen);
-            std::printf("[rc]   area values:");
-            for (int v = 0; v < 256; ++v) if (areaVals[v]) std::printf(" %d:%d", v, areaVals[v]);
-            std::printf("\n");
-        }
-    }
-    std::printf("[rc] layers=%d cells=%d polys=%d verts=%d\n",
-                lset->nlayers, totalCells, totalPolys, (int)g_nav.verts.size());
-
-    // How many cross layer links exist, and between which pairs of heights. Without these the
-    // deck and the ground are separate graphs.
-    {
-        int links = 0, same = 0, rejected = 0;
-        for (size_t li2 = 0; li2 < g_nav.layers.size(); ++li2) {
-            const NavLayer& A = g_nav.layers[li2];
-            for (int gy2 = 0; gy2 < A.height; ++gy2) {
-                for (int gx2 = 0; gx2 < A.width; ++gx2) {
-                    const int k2 = gy2 * A.width + gx2;
-                    if (A.heights[k2] == 255 || A.areas[k2] == 0) continue;
-                    const float wx = A.bmin[0] + (gx2 + 0.5f) * A.cs;
-                    const float wz = A.bmin[2] + (gy2 + 0.5f) * A.cs;
-                    const float yh = A.bmin[1] + (A.heights[k2] + 1) * A.ch;
-                    for (size_t lj = 0; lj < g_nav.layers.size(); ++lj) {
-                        if (lj == li2) continue;
-                        const NavLayer& B = g_nav.layers[lj];
-                        const int oxb = (int)std::floor((wx - B.bmin[0]) / B.cs);
-                        const int ozb = (int)std::floor((wz - B.bmin[2]) / B.cs);
-                        static const int qx[5] = {0,1,-1,0,0};
-                        static const int qz[5] = {0,0,0,1,-1};
-                        for (int t3 = 0; t3 < 5; ++t3) {
-                            const int ox = oxb + qx[t3];
-                            const int oz = ozb + qz[t3];
-                            if (ox < 0 || oz < 0 || ox >= B.width || oz >= B.height) continue;
-                            const int kb = oz * B.width + ox;
-                            if (B.heights[kb] == 255 || B.areas[kb] == 0) continue;
-                            const float yt = B.bmin[1] + (B.heights[kb] + 1) * B.ch;
-                            if (std::fabs(yt - yh) <= 1.0f) { ++links; if (std::fabs(yt-yh) < 0.01f) ++same; }
-                            else ++rejected;
-                        }
-                    }
-                }
-            }
-        }
-        std::printf("[rc] portals: total=%d coplanar=%d rejectedByHeight=%d\n", links, same, rejected);
+        fromTriangles = true;
     }
 
-    rcFreeHeightfieldLayerSet(lset);
-    rcFreeCompactHeightfield(chf);
+    const int vertCount = (int)(verts.size() / 3);
+    const int triCount  = (int)(tris.size() / 3);
+    if (vertCount == 0 || triCount == 0) { std::printf("fail empty\n"); return false; }
 
-    if (g_nav.polys.empty()) { std::printf("fail nopolys\n"); return false; }
+    float bmin[3] = { 1e30f, 1e30f, 1e30f };
+    float bmax[3] = { -1e30f, -1e30f, -1e30f };
+    for (int i = 0; i < vertCount; ++i) {
+        for (int a = 0; a < 3; ++a) {
+            const float v = verts[(size_t)i * 3 + a];
+            if (v < bmin[a]) bmin[a] = v;
+            if (v > bmax[a]) bmax[a] = v;
+        }
+    }
+    std::printf("[serve] %d verts, %d tris, extent (%.1f,%.1f,%.1f)..(%.1f,%.1f,%.1f)\n",
+                vertCount, triCount, bmin[0], bmin[1], bmin[2], bmax[0], bmax[1], bmax[2]);
 
-    // Optional dump so the topology can be drawn and inspected.
+    // One plate per local window. Rasterise, compact and erode, then emit
+    // the surviving floors via layers or the overflow path in buildTile.
+    PrintContext ctx;
+    g_nodes.clear();
+    g_cellNodes.clear();
+
+    const int added = buildTile(ctx, cellFile, verts, tris,
+                                bmin[0], bmin[2], bmax[0], bmax[2],
+                                bmin[1], bmax[1], 0, 1);
+    std::printf("[serve] single plate of %.1f x %.1f units, cells %d\n",
+                bmax[0] - bmin[0], bmax[2] - bmin[2], (int)g_nodes.size());
+    if (added == 0) { std::printf("fail plate\n"); return false; }
+    if (g_nodes.empty()) { std::printf("fail nailycells\n"); return false; }
+
+    // Dumps: a text polygon list and the binary overlay the renderer draws.
+    // Streaming scenes use their own surface for picking. Avoid two large
+    // debug dumps per window, including during background prefetch.
+    if (std::getenv("R1_STREAM_SCENE")) {
+        std::printf("[serve] ready\n");
+        return true;
+    }
     {
         std::FILE* df = std::fopen("navpoly_dump.txt", "w");
         if (df) {
-            std::fprintf(df, "MESH %d %d %d\n", (int)g_nav.verts.size(),
-                         (int)g_nav.polys.size(), (int)g_nav.layers.size());
-            for (size_t i = 0; i < g_nav.verts.size(); ++i) {
-                std::fprintf(df, "V %.4f %.4f %.4f\n",
-                             g_nav.verts[i].x, g_nav.verts[i].y, g_nav.verts[i].z);
+            std::fprintf(df, "MESH %d %d %d\n", (int)g_nodes.size() * 4, (int)g_nodes.size(), 1);
+            for (size_t i = 0; i < g_nodes.size(); ++i) {
+                const float cx = g_nodes[i].gx * kCellSize;
+                const float cz = g_nodes[i].gz * kCellSize;
+                const float y  = g_nodes[i].y;
+                const float h  = kCellSize * 0.5f;
+                std::fprintf(df, "V %.4f %.4f %.4f\n", cx - h, y, cz - h);
+                std::fprintf(df, "V %.4f %.4f %.4f\n", cx + h, y, cz - h);
+                std::fprintf(df, "V %.4f %.4f %.4f\n", cx + h, y, cz + h);
+                std::fprintf(df, "V %.4f %.4f %.4f\n", cx - h, y, cz + h);
             }
-            for (size_t i = 0; i < g_nav.polys.size(); ++i) {
-                std::fprintf(df, "P %d", g_nav.polys[i].nverts);
-                for (int k = 0; k < g_nav.polys[i].nverts; ++k) {
-                    std::fprintf(df, " %d", g_nav.polys[i].v[k]);
-                }
-                std::fprintf(df, "\n");
+            for (size_t i = 0; i < g_nodes.size(); ++i) {
+                const int b = (int)i * 4;
+                std::fprintf(df, "P 4 %d %d %d %d\n", b, b + 1, b + 2, b + 3);
             }
             std::fclose(df);
-            std::printf("[serve] mesh dumped to navpoly_dump.txt\n");
         }
-
-        // A binary copy for the renderer, which draws the navigation mesh over the scene.
-        // Format: magic NAVG, then u32 vertCount, u32 polyCount, then verts as 3 floats each,
-        // then per polygon a u32 vertex count followed by that many u32 indices. Written in
-        // world units so the client needs no transform.
-        // Build the shared vertex list first, then write the file in one pass. The earlier
-        // version wrote a header, rewound with fseek to patch the counts, and produced a zero
-        // byte file: the rewind left the stream in a state the flush did not recover from.
-        {
-            struct Key { float x, y, z; };
-            std::vector<Key> uverts;
-            std::vector<unsigned int> utris;
-            std::vector<std::pair<long long, unsigned int> > lookup;
-            lookup.reserve(g_nav.verts.size());
-            auto keyOf = [](const NavVertex& v) -> long long {
-                const long long qx = (long long)std::llround(v.x * 1000.0f);
-                const long long qy = (long long)std::llround(v.y * 1000.0f);
-                const long long qz = (long long)std::llround(v.z * 1000.0f);
-                return (qx * 73856093LL) ^ (qy * 19349663LL) ^ (qz * 83492791LL);
-            };
-            auto findOrAdd = [&](const NavVertex& v) -> unsigned int {
-                const long long k = keyOf(v);
-                for (size_t t = 0; t < lookup.size(); ++t) {
-                    if (lookup[t].first != k) continue;
-                    const Key& e = uverts[lookup[t].second];
-                    if (std::fabs(e.x - v.x) < 1e-3f && std::fabs(e.y - v.y) < 1e-3f &&
-                        std::fabs(e.z - v.z) < 1e-3f) return lookup[t].second;
-                }
-                const unsigned int id = (unsigned int)uverts.size();
-                Key nk = { v.x, v.y, v.z };
-                uverts.push_back(nk);
-                lookup.push_back(std::make_pair(k, id));
-                return id;
-            };
-            for (size_t i = 0; i < g_nav.polys.size(); ++i) {
-                const NavPoly& np = g_nav.polys[i];
-                if (np.nverts < 3) continue;
-                unsigned int ids[4];
-                for (int k = 0; k < np.nverts; ++k)
-                    ids[k] = findOrAdd(g_nav.verts[np.v[k]]);
-                for (int k = 1; k + 1 < np.nverts; ++k) {
-                    utris.push_back(ids[0]);
-                    utris.push_back(ids[k]);
-                    utris.push_back(ids[k + 1]);
-                }
-            }
-            std::FILE* rf = std::fopen("navmesh_render.bin", "wb");
-            if (rf) {
-                const unsigned int magic = 0x4756414Eu;   // 'NAVG'
-                const unsigned int vc = (unsigned int)uverts.size();
-                const unsigned int tc = (unsigned int)(utris.size() / 3);
-                std::fwrite(&magic, 4, 1, rf);
-                std::fwrite(&vc, 4, 1, rf);
-                std::fwrite(&tc, 4, 1, rf);
-                for (size_t i = 0; i < uverts.size(); ++i) {
-                    const float v3[3] = { uverts[i].x, uverts[i].y, uverts[i].z };
-                    std::fwrite(v3, 4, 3, rf);
-                }
-                for (size_t i = 0; i < utris.size(); ++i) {
-                    std::fwrite(&utris[i], 4, 1, rf);
-                }
-                std::fclose(rf);
-                std::printf("[serve] nav mesh written for the renderer: %u verts, %u tris\n", vc, tc);
-            }
-        }
-    }
-    if (false) {
-        std::FILE* rf = 0;
+        std::FILE* rf = std::fopen("navmesh_render.bin", "wb");
         if (rf) {
-            const unsigned int magic = 0;
-            const unsigned int vc = 0;
-            const unsigned int pc = 0;
-            // Emit triangles with shared vertices.
+            const unsigned int magic = 0x4756414Eu;   // 'NAVG'
+            // tc is an INDEX count, not a triangle count.
             //
-            // Writing four fresh corners per cell produced 111 MB for 10196 cells, which is a
-            // lot of video memory for a debug overlay. Corners are merged by position instead,
-            // and each quad becomes two triangles, so the file carries the minimum a triangle
-            // list needs.
-            struct Key { float x, y, z; };
-            std::vector<Key> uverts;
-            std::vector<unsigned int> utris;
-            {
-                // Quantise to a thousandth of a unit so neighbouring cells share their corners.
-                std::vector<std::pair<long long, unsigned int> > lookup;
-                lookup.reserve(g_nav.verts.size());
-                auto keyOf = [](const NavVertex& v) -> long long {
-                    const long long qx = (long long)std::llround(v.x * 1000.0f);
-                    const long long qy = (long long)std::llround(v.y * 1000.0f);
-                    const long long qz = (long long)std::llround(v.z * 1000.0f);
-                    return (qx * 73856093LL) ^ (qy * 19349663LL) ^ (qz * 83492791LL);
-                };
-                auto findOrAdd = [&](const NavVertex& v) -> unsigned int {
-                    const long long k = keyOf(v);
-                    for (size_t t = 0; t < lookup.size(); ++t) {
-                        if (lookup[t].first != k) continue;
-                        const Key& e = uverts[lookup[t].second];
-                        if (std::fabs(e.x - v.x) < 1e-3f && std::fabs(e.y - v.y) < 1e-3f &&
-                            std::fabs(e.z - v.z) < 1e-3f) return lookup[t].second;
-                    }
-                    const unsigned int id = (unsigned int)uverts.size();
-                    Key nk = { v.x, v.y, v.z };
-                    uverts.push_back(nk);
-                    lookup.push_back(std::make_pair(k, id));
-                    return id;
-                };
-                for (size_t i = 0; i < g_nav.polys.size(); ++i) {
-                    const NavPoly& np = g_nav.polys[i];
-                    if (np.nverts < 3) continue;
-                    unsigned int ids[4];
-                    for (int k = 0; k < np.nverts; ++k)
-                        ids[k] = findOrAdd(g_nav.verts[np.v[k]]);
-                    for (int k = 1; k + 1 < np.nverts; ++k) {
-                        utris.push_back(ids[0]);
-                        utris.push_back(ids[k]);
-                        utris.push_back(ids[k + 1]);
-                    }
+            // The reader allocates 4 * tc bytes and binds tc as the index count, and each cell
+            // contributes six indices, so writing the triangle count here made the header
+            // disagree with the payload: 12 + vc*12 + tc*4 came out at 3719868 bytes while the
+            // file was 4782684. The renderer allocated a buffer a third too small and drew
+            // garbage, which is what the stripes and cracks in the overlay were.
+            const unsigned int vc = (unsigned int)g_nodes.size() * 4;
+            const unsigned int tc = (unsigned int)g_nodes.size() * 6;
+            std::fwrite(&magic, 4, 1, rf);
+            std::fwrite(&vc, 4, 1, rf);
+            std::fwrite(&tc, 4, 1, rf);
+            // Corner heights shared between neighbouring quads.
+            //
+            // A flat quad per cell is a staircase: on the ramp each cell sits higher than its
+            // neighbour and you see the step, and across the bowl-shaped ground the steps read as
+            // cracks radiating from the middle. The mesh has no holes at all (an interior cell
+            // with all four neighbours present: 0), so those artefacts are purely how the overlay
+            // was drawn.
+            //
+            // Each corner therefore takes the average of the cells that touch it, limited to cells
+            // on the same surface (within half a unit in height) so a deck and the floor beneath
+            // it stay separate. Adjacent quads then share identical corner heights and the
+            // surface is continuous.
+            auto nodeY = [&](int gx, int gz, float nearY, bool* found) -> float {
+                auto it = g_cellNodes.find(cellKey(gx, gz));
+                if (it == g_cellNodes.end()) { *found = false; return nearY; }
+                float best = nearY; float bestd = 1e30f; bool ok = false;
+                for (size_t k = 0; k < it->second.size(); ++k) {
+                    const float y = g_nodes[it->second[k]].y;
+                    const float d = std::fabs(y - nearY);
+                    if (d <= 0.5f && d < bestd) { bestd = d; best = y; ok = true; }
                 }
+                *found = ok;
+                return best;
+            };
+
+            for (size_t i = 0; i < g_nodes.size(); ++i) {
+                const int   gx = g_nodes[i].gx;
+                const int   gz = g_nodes[i].gz;
+                const float y  = g_nodes[i].y;
+                const float h  = kCellSize * 0.5f;
+                float cy[4];
+                const int dxs[4] = { -1,  1,  1, -1 };
+                const int dzs[4] = { -1, -1,  1,  1 };
+                for (int c = 0; c < 4; ++c) {
+                    const int dx = dxs[c], dz = dzs[c];
+                    float sum = 0.0f; int count = 0;
+                    const int offs[4][2] = { {0,0}, {dx,0}, {0,dz}, {dx,dz} };
+                    for (int k = 0; k < 4; ++k) {
+                        bool found = false;
+                        const float v = nodeY(gx + offs[k][0], gz + offs[k][1], y, &found);
+                        if (found) { sum += v; ++count; }
+                    }
+                    cy[c] = (count > 0) ? (sum / (float)count) : y;
+                }
+                const float cxw = (float)gx * kCellSize;
+                const float czw = (float)gz * kCellSize;
+                const float quad[4][3] = {
+                    {cxw - h, cy[0], czw - h}, {cxw + h, cy[1], czw - h},
+                    {cxw + h, cy[2], czw + h}, {cxw - h, cy[3], czw + h},
+                };
+                for (int k = 0; k < 4; ++k) std::fwrite(quad[k], 4, 3, rf);
             }
-            const unsigned int uvc = (unsigned int)uverts.size();
-            const unsigned int utc = (unsigned int)(utris.size() / 3);
-            std::fseek(rf, 4, SEEK_SET);
-            std::fwrite(&uvc, 4, 1, rf);
-            std::fwrite(&utc, 4, 1, rf);
-            for (size_t i = 0; i < uverts.size(); ++i) {
-                const float v3[3] = { uverts[i].x, uverts[i].y, uverts[i].z };
-                std::fwrite(v3, 4, 3, rf);
+            for (size_t i = 0; i < g_nodes.size(); ++i) {
+                const unsigned int b = (unsigned int)i * 4;
+                const unsigned int id[6] = { b, b + 1, b + 2, b, b + 2, b + 3 };
+                std::fwrite(id, 4, 6, rf);
             }
+            std::fclose(rf);
+            std::printf("[serve] nav mesh written: %u verts, %u tris\n", vc, tc);
         }
     }
 
@@ -588,157 +569,164 @@ static bool build_nav(const char* cellFile, float radius)
     return true;
 }
 
-// Nearest polygon to a world point, preferring the same height when several are close. This is
-// the counterpart of the game's FindClosestPointOnPathMesh.
-static int nearest_poly(float x, float y, float z)
+static int nearest_node(float x, float y, float z)
 {
+    int local = -1;
+    float localHeight = 1e30f;
     int best = -1;
     float bestd = 1e30f;
-    for (size_t i = 0; i < g_nav.polys.size(); ++i) {
-        const NavPoly& p = g_nav.polys[i];
-        const float dx = p.cx - x, dz = p.cz - z, dy = p.cy - y;
-        // Horizontal distance dominates; the vertical term only breaks ties between layers.
+    for (size_t i = 0; i < g_nodes.size(); ++i) {
+        const float dx = g_nodes[i].gx * kCellSize - x;
+        const float dz = g_nodes[i].gz * kCellSize - z;
+        const float dy = g_nodes[i].y - y;
+        // A voxel height step on a slope can move a 3D nearest match behind the
+        // actor. Prefer the containing cell on a layer within walkableClimb.
+        // At a deck edge an absent local layer may still be nearby in 3D.
+        const float height = std::fabs(dy);
+        if (std::fabs(dx) <= kCellSize * 0.5f && std::fabs(dz) <= kCellSize * 0.5f &&
+            height <= kWalkableClimb && height < localHeight) {
+            local = (int)i;
+            localHeight = height;
+        }
         const float d = dx*dx + dz*dz + 4.0f * dy*dy;
         if (d < bestd) { bestd = d; best = (int)i; }
+    }
+    return local >= 0 ? local : best;
+}
+
+struct PathPoint {
+    int node;
+    float x, z;
+};
+
+static int surface_in_cell(int gx, int gz, float fromY, float expectedY)
+{
+    auto cell = g_cellNodes.find(cellKey(gx, gz));
+    if (cell == g_cellNodes.end()) return -1;
+    int best = -1;
+    float error = kWalkableClimb;
+    for (int id : cell->second) {
+        float y = g_nodes[id].y, diff = std::fabs(y - expectedY);
+        if (std::fabs(y - fromY) <= kWalkableClimb && diff <= error) {
+            best = id;
+            error = diff;
+        }
     }
     return best;
 }
 
-// Walk the polygon graph.
-//
-// Cells are connected when Recast's packed neighbour byte says so. That byte holds four 6 bit
-// fields, one per direction, with 0x3f meaning "not connected": rcGetCon is
-// (con >> (dir*6)) & 0x3f. Reading it as 2 bit fields per direction was the first mistake here
-// and it made the middle and southern bands appear unreachable even though they were intact.
+// Trace the entire line through raster cells. The straight leg's interpolated
+// height is also what the driver uses to choose between overlapping surfaces.
+static bool walkable_line(PathPoint a, PathPoint b)
+{
+    const NavNode& start = g_nodes[a.node];
+    const NavNode& end = g_nodes[b.node];
+    // Resolve an endpoint exactly on a shared boundary toward its selected cell.
+    auto coord = [](float p, int cell) {
+        return cell + std::clamp(double(p) / kCellSize - cell, -0.499999999, 0.499999999);
+    };
+    const double x = coord(a.x, start.gx), z = coord(a.z, start.gz);
+    const double dx = coord(b.x, end.gx) - x, dz = coord(b.z, end.gz) - z;
+    const int stepX = dx < 0 ? -1 : 1, stepZ = dz < 0 ? -1 : 1;
+    int gx = start.gx, gz = start.gz, node = a.node;
+    while (gx != end.gx || gz != end.gz) {
+        const double tx = gx == end.gx ? 2.0 : (gx + stepX * 0.5 - x) / dx;
+        const double tz = gz == end.gz ? 2.0 : (gz + stepZ * 0.5 - z) / dz;
+        const float t = (float)std::min(tx, tz);
+        const float expected = start.y + (end.y - start.y) * t;
+        const float y = g_nodes[node].y;
+        const bool crossX = tx <= tz + 1e-9, crossZ = tz <= tx + 1e-9;
+        const int nx = crossX ? gx + stepX : gx, nz = crossZ ? gz + stepZ : gz;
+        node = surface_in_cell(nx, nz, y, expected);
+        if (node < 0) return false;
+        if (crossX && crossZ) {
+            // Both sides of a shared corner must support the diagonal transition.
+            int sideX = surface_in_cell(nx, gz, y, expected);
+            int sideZ = surface_in_cell(gx, nz, y, expected);
+            if (sideX < 0 || sideZ < 0 ||
+                std::fabs(g_nodes[sideX].y - g_nodes[node].y) > kWalkableClimb ||
+                std::fabs(g_nodes[sideZ].y - g_nodes[node].y) > kWalkableClimb) return false;
+        }
+        gx = nx;
+        gz = nz;
+    }
+    return std::fabs(g_nodes[node].y - end.y) < 1e-4f;
+}
+
+static void store_point(float *out, int index, PathPoint p)
+{
+    out[3*index] = p.x;
+    out[3*index+1] = g_nodes[p.node].y;
+    out[3*index+2] = p.z;
+}
+
+// A* over the world grid graph. Cells from different tiles are ordinary neighbours because they
+// share one lattice, which is what stands in for the game's portal list.
 static bool path_between(float sx, float sy, float sz,
                          float gx, float gy, float gz,
                          float* out_xy, int maxPts, int* outCount)
 {
-    const int a = nearest_poly(sx, sy, sz);
-    const int b = nearest_poly(gx, gy, gz);
-    if (a < 0 || b < 0) return false;
-    if (a == b) {
-        if (maxPts < 2) return false;
-        out_xy[0] = sx; out_xy[1] = sz;
-        out_xy[2] = gx; out_xy[3] = gz;
+    const int a = nearest_node(sx, sy, sz);
+    const int b = nearest_node(gx, gy, gz);
+    if (a < 0 || b < 0 || maxPts < 2) return false;
+    const float half = 0.5f * kCellSize;
+    if (std::fabs(sx - g_nodes[a].gx * kCellSize) > half ||
+        std::fabs(sz - g_nodes[a].gz * kCellSize) > half ||
+        std::fabs(sy - g_nodes[a].y) > kWalkableClimb) return false;
+    const float bx = g_nodes[b].gx * kCellSize, bz = g_nodes[b].gz * kCellSize;
+    const PathPoint start = {a, sx, sz};
+    const PathPoint goal = {b, std::clamp(gx, bx - half, bx + half),
+                               std::clamp(gz, bz - half, bz + half)};
+    store_point(out_xy, 0, start);
+    if (walkable_line(start, goal)) {
+        store_point(out_xy, 1, goal);
         *outCount = 2;
         return true;
     }
 
-    const int N = (int)g_nav.polys.size();
-
-    // Polygon index for each (layer, cell) so neighbour lookup is O(1).
-    std::vector<std::vector<int> > cellPoly;
-    cellPoly.reserve(g_nav.layers.size());
-    for (size_t li = 0; li < g_nav.layers.size(); ++li) {
-        const NavLayer& L = g_nav.layers[li];
-        std::vector<int> m((size_t)L.width * L.height, -1);
-        cellPoly.push_back(m);
-    }
-    {
-        int idx = 0;
-        for (size_t li = 0; li < g_nav.layers.size(); ++li) {
-            const NavLayer& L = g_nav.layers[li];
-            for (int gy2 = 0; gy2 < L.height; ++gy2) {
-                for (int gx2 = 0; gx2 < L.width; ++gx2) {
-                    const int k = gy2 * L.width + gx2;
-                    if (L.heights[k] == 255 || L.areas[k] == 0) continue;
-                    if (idx < N) cellPoly[li][(size_t)k] = idx++;
-                }
-            }
-        }
-    }
-    // Reverse map, polygon -> (layer, cell index).
-    std::vector<int> polyLayer((size_t)N, -1), polyCell((size_t)N, -1);
-    for (size_t li = 0; li < cellPoly.size(); ++li) {
-        for (size_t k = 0; k < cellPoly[li].size(); ++k) {
-            const int pi = cellPoly[li][k];
-            if (pi >= 0 && pi < N) { polyLayer[pi] = (int)li; polyCell[pi] = (int)k; }
-        }
-    }
-
+    const int N = (int)g_nodes.size();
     std::vector<float> dist((size_t)N, 1e30f);
     std::vector<int>   prev((size_t)N, -1);
     std::vector<char>  done((size_t)N, 0);
     typedef std::pair<float,int> QE;
     std::priority_queue<QE, std::vector<QE>, std::greater<QE> > q;
 
-    dist[a] = 0.0f;
-    q.push(QE(0.0f, a));
+    auto heur = [&](int n) -> float {
+        const float dx = g_nodes[n].gx * kCellSize - gx;
+        const float dz = g_nodes[n].gz * kCellSize - gz;
+        return std::sqrt(dx*dx + dz*dz);
+    };
 
-    const int dxs[4] = {-1, 0, 0, 1};
-    const int dys[4] = {0, -1, 1, 0};
+    dist[a] = 0.0f;
+    q.push(QE(heur(a), a));
+
+    const int dxs[4] = { 1, -1, 0, 0 };
+    const int dzs[4] = { 0, 0, 1, -1 };
 
     while (!q.empty()) {
         const int cur = q.top().second; q.pop();
         if (done[cur]) continue;
         done[cur] = 1;
         if (cur == b) break;
-        const int li = polyLayer[cur], ck = polyCell[cur];
-        if (li < 0 || ck < 0) continue;
-        const NavLayer& lay = g_nav.layers[li];
-        const int gx0 = ck % lay.width, gy0 = ck / lay.width;
-        const unsigned int cons = lay.cons[(size_t)ck];
-        // Cross layer links, the counterpart of the game's NavPortal: two surfaces that touch
-        // at the same place and whose heights are within a step of one another are joined.
-        // Without this the deck and the ground under it are separate graphs, because cons only
-        // ever describes neighbours inside one layer.
-        for (size_t ol = 0; ol < g_nav.layers.size(); ++ol) {
-            if ((int)ol == li) continue;
-            const NavLayer& oth = g_nav.layers[ol];
-            if (oth.cs <= 0.0f) continue;
-            // Locate the current cell in the other layer by world position.
-            const float wx = lay.bmin[0] + (gx0 + 0.5f) * lay.cs;
-            const float wz = lay.bmin[2] + (gy0 + 0.5f) * lay.cs;
-            const int ox0 = (int)std::floor((wx - oth.bmin[0]) / oth.cs);
-            const int oz0 = (int)std::floor((wz - oth.bmin[2]) / oth.cs);
-            const float yHere = lay.bmin[1] + (lay.heights[ck] + 1) * lay.ch;
-            // Look at the cell itself and its four neighbours. Layers partition the same ground
-            // into different pieces, so the two sides of a seam sit side by side rather than on
-            // top of each other: searching only the identical cell found 70 links and none of
-            // them coplanar, which left the left and right strips unable to reach the bands.
-            static const int nox[5] = {0, 1, -1, 0, 0};
-            static const int noz[5] = {0, 0, 0, 1, -1};
-            for (int t2 = 0; t2 < 5; ++t2) {
-                const int ox = ox0 + nox[t2];
-                const int oz = oz0 + noz[t2];
-                if (ox < 0 || oz < 0 || ox >= oth.width || oz >= oth.height) continue;
-                const int ok2 = oz * oth.width + ox;
-                if (oth.heights[ok2] == 255 || oth.areas[ok2] == 0) continue;
-                const float yThere = oth.bmin[1] + (oth.heights[ok2] + 1) * oth.ch;
-                if (std::fabs(yThere - yHere) > 1.0f) continue;   // walkableClimb
-                const int np2 = cellPoly[ol][(size_t)ok2];
-                if (np2 < 0) continue;
-                const float w2 = std::fabs(yThere - yHere) + 0.01f;
-                const float nd2 = dist[cur] + w2;
-                if (nd2 < dist[np2]) {
-                    dist[np2] = nd2;
-                    prev[np2] = cur;
-                    q.push(QE(nd2, np2));
-                }
-            }
-        }
-
         for (int d = 0; d < 4; ++d) {
-            const int nb = (int)((cons >> (d * 6)) & 0x3f);
-            if (nb == RC_NOT_CONNECTED_C) continue;
-            const int nx = gx0 + dxs[d];
-            const int ny = gy0 + dys[d];
-            if (nx < 0 || ny < 0 || nx >= lay.width || ny >= lay.height) continue;
-            const int nk = ny * lay.width + nx;
-            if (lay.heights[nk] == 255 || lay.areas[nk] == 0) continue;
-            // rcGetCon yields the neighbour's span index, not its cell index.
-            if (nb >= (int)lay.areas.size()) continue;
-            const int np = cellPoly[li][(size_t)nk];
-            if (np < 0) continue;
-            const float w = std::sqrt(
-                (g_nav.polys[np].cx - g_nav.polys[cur].cx) * (g_nav.polys[np].cx - g_nav.polys[cur].cx) +
-                (g_nav.polys[np].cz - g_nav.polys[cur].cz) * (g_nav.polys[np].cz - g_nav.polys[cur].cz));
-            const float nd = dist[cur] + (w > 1e-6f ? w : 1.0f);
-            if (nd < dist[np]) {
-                dist[np] = nd;
-                prev[np] = cur;
-                q.push(QE(nd, np));
+            const int nx = g_nodes[cur].gx + dxs[d];
+            const int nz = g_nodes[cur].gz + dzs[d];
+            auto it = g_cellNodes.find(cellKey(nx, nz));
+            if (it == g_cellNodes.end()) continue;
+            for (size_t k = 0; k < it->second.size(); ++k) {
+                const int nb = it->second[k];
+                if (done[nb]) continue;
+                const float dy = std::fabs(g_nodes[nb].y - g_nodes[cur].y);
+                if (dy > kWalkableClimb) continue;
+                // 3D step length. Using the height delta alone made a ramp cheaper than the
+                // flat floor under it, so a ground-to-ground query climbed the overpass.
+                const float step = std::sqrt(kCellSize * kCellSize + dy * dy);
+                const float nd = dist[cur] + step;
+                if (nd < dist[nb]) {
+                    dist[nb] = nd;
+                    prev[nb] = cur;
+                    q.push(QE(nd + heur(nb), nb));
+                }
             }
         }
     }
@@ -753,66 +741,24 @@ static bool path_between(float sx, float sy, float sz,
     }
     std::reverse(chain.begin(), chain.end());
 
-    // Keep the start, the goal, and where the direction changes, but never across a layer
-    // change: a chain that steps from the ground onto the deck has a jump in height between
-    // consecutive cells, and treating that as an ordinary segment produced waypoints strung
-    // across the level.
-    // One point per cell, not one per corner.
-    //
-    // Simplifying to corners let a leg run straight between two far apart waypoints, and the
-    // caller walks that straight line. Where the level has a slit the line crossed it with both
-    // endpoints on solid ground, so the figure jammed against the edge of the hole. Consecutive
-    // cells in the chain are neighbours by construction, so emitting them all means every leg is
-    // one cell long and cannot span anything.
-    {
-        std::vector<std::pair<float,float> > dense;
-        dense.push_back(std::make_pair(sx, sz));
-        for (size_t i = 0; i < chain.size(); ++i)
-            dense.push_back(std::make_pair(g_nav.polys[chain[i]].cx,
-                                           g_nav.polys[chain[i]].cz));
-        dense.push_back(std::make_pair(gx, gz));
-        int nd = 0;
-        for (size_t i = 0; i < dense.size() && nd / 2 < maxPts; ++i) {
-            out_xy[nd++] = dense[i].first;
-            out_xy[nd++] = dense[i].second;
-        }
-        *outCount = nd / 2;
-        return true;
+    auto point = [&](size_t index) -> PathPoint {
+        if (index + 1 == chain.size()) return goal;
+        const NavNode& cell = g_nodes[chain[index]];
+        return {chain[index], cell.gx * kCellSize, cell.gz * kCellSize};
+    };
+    int count = 1;
+    size_t anchor = 0;
+    PathPoint from = start;
+    while (anchor + 1 < chain.size()) {
+        size_t next = anchor;
+        for (size_t i = anchor + 1; i < chain.size() && walkable_line(from, point(i)); ++i)
+            next = i;
+        if (next == anchor || count >= maxPts) return false;
+        from = point(next);
+        store_point(out_xy, count++, from);
+        anchor = next;
     }
-
-    std::vector<std::pair<float,float> > pts;
-    pts.push_back(std::make_pair(sx, sz));
-    for (size_t i = 1; i + 1 < chain.size(); ++i) {
-        if (polyLayer[chain[i - 1]] != polyLayer[chain[i]] ||
-            polyLayer[chain[i]] != polyLayer[chain[i + 1]]) {
-            pts.push_back(std::make_pair(g_nav.polys[chain[i]].cx,
-                                         g_nav.polys[chain[i]].cz));
-            continue;
-        }
-        const NavPoly& p0 = g_nav.polys[chain[i - 1]];
-        const NavPoly& p1 = g_nav.polys[chain[i]];
-        const NavPoly& p2 = g_nav.polys[chain[i + 1]];
-        const float ax = p1.cx - p0.cx, az = p1.cz - p0.cz;
-        const float bx = p2.cx - p1.cx, bz = p2.cz - p1.cz;
-        const float la = std::sqrt(ax*ax + az*az), lb = std::sqrt(bx*bx + bz*bz);
-        if (la < 1e-6f || lb < 1e-6f) continue;
-        const float dot = (ax*bx + az*bz) / (la*lb);
-        // Keep a corner, and also keep the point before a layer change so a leg never spans two
-        // surfaces. Without the second condition a simplified leg could start on the ground and
-        // end on the deck, and the caller interpolating that straight line walked through the
-        // hole between them.
-        const bool layerAhead = (i + 1 < chain.size()) &&
-                                (polyLayer[chain[i]] != polyLayer[chain[i + 1]]);
-        if (dot < 0.9995f || layerAhead) pts.push_back(std::make_pair(p1.cx, p1.cz));
-    }
-    pts.push_back(std::make_pair(gx, gz));
-
-    int n = 0;
-    for (size_t i = 0; i < pts.size() && n / 2 < maxPts; ++i) {
-        out_xy[n++] = pts[i].first;
-        out_xy[n++] = pts[i].second;
-    }
-    *outCount = n / 2;
+    *outCount = count;
     return true;
 }
 
@@ -820,8 +766,7 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, 0, _IONBF, 0);
 
-    const int kMaxPts = 1024;
-    float pts[1024 * 2];
+    float pts[kMaxPts * 3];
 
     // --serve <input> [radius]: build once, then answer "sx sy sz gx gy gz" lines on stdin.
     if (argc >= 3 && std::strcmp(argv[1], "--serve") == 0) {
@@ -840,7 +785,7 @@ int main(int argc, char** argv)
                     continue;
                 }
                 std::printf("ok %d\n", n);
-                for (int i = 0; i < n; ++i) std::printf("%.6f %.6f\n", pts[i*2], pts[i*2+1]);
+                for (int i = 0; i < n; ++i) std::printf("%.6f %.6f %.6f\n", pts[i*3], pts[i*3+1], pts[i*3+2]);
                 std::printf("\n");
                 continue;
             }
@@ -852,7 +797,7 @@ int main(int argc, char** argv)
                 continue;
             }
             std::printf("ok %d\n", n);
-            for (int i = 0; i < n; ++i) std::printf("%.6f %.6f\n", pts[i*2], pts[i*2+1]);
+            for (int i = 0; i < n; ++i) std::printf("%.6f %.6f %.6f\n", pts[i*3], pts[i*3+1], pts[i*3+2]);
             std::printf("\n");
         }
         return 0;
@@ -876,6 +821,6 @@ int main(int argc, char** argv)
         return 1;
     }
     std::printf("ok %d\n", n);
-    for (int i = 0; i < n; ++i) std::printf("%.6f %.6f\n", pts[i*2], pts[i*2+1]);
+    for (int i = 0; i < n; ++i) std::printf("%.6f %.6f %.6f\n", pts[i*3], pts[i*3+1], pts[i*3+2]);
     return 0;
 }

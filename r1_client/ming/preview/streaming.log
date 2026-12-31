@@ -1,0 +1,46 @@
+python -m ming.check_stream --baseline
+spawn at (11720.0, 3.0, -26046.0)
+turn cadence      n= 112 median=17.83 p95=18.71 p99=19.58 max=19.99 ms >25ms=0
+turn stream       n= 112 median= 0.00 p95= 0.01 p99= 0.01 max= 0.01 ms >25ms=0
+walk cadence      n= 928 median=18.07 p95=19.90 p99=21.62 max=31.68 ms >25ms=2
+walk stream       n= 928 median= 0.12 p95= 0.35 p99= 2.40 max=13.23 ms >25ms=0
+all moving        n= 988 median=18.08 p95=20.79 p99=47.12 max=67.01 ms >25ms=33
+building cadence  n=  53 median=21.49 p95=52.54 p99=63.66 max=67.01 ms >25ms=24
+building stream   n=  53 median= 0.11 p95= 3.09 p99=16.80 max=20.91 ms >25ms=0
+swapping cadence  n=   7 median=28.25 p95=30.16 p99=30.16 max=30.16 ms >25ms=7
+swapping stream   n=   7 median=10.39 p95=12.65 p99=12.65 max=12.65 ms >25ms=0
+
+python -m ming.check_stream
+spawn at (11720.0, 3.0, -26046.0)
+turn cadence      n= 120 median=16.66 p95=17.98 p99=19.50 max=19.53 ms >25ms=0
+turn stream       n= 120 median= 0.00 p95= 0.01 p99= 0.01 max= 0.01 ms >25ms=0
+walk cadence      n=1016 median=16.67 p95=18.57 p99=19.81 max=22.88 ms >25ms=0
+walk stream       n=1016 median= 0.16 p95= 0.51 p99= 2.97 max= 5.86 ms >25ms=0
+all moving        n=1133 median=16.67 p95=18.57 p99=19.73 max=22.88 ms >25ms=0
+building cadence  n= 110 median=16.66 p95=18.62 p99=19.25 max=19.73 ms >25ms=0
+building stream   n= 110 median= 0.11 p95= 0.55 p99= 2.03 max= 2.08 ms >25ms=0
+swapping cadence  n=   7 median=17.60 p95=17.86 p99=17.86 max=17.86 ms >25ms=0
+swapping stream   n=   7 median= 1.03 p95= 1.06 p99= 1.06 max= 1.06 ms >25ms=0
+
+python -m ming.check_stream --uploads ../.tooling/ming/stream-probe/upload.exe
+bytes,blocking_ms,dispatch_ms,adopt_ms,front_ms
+4940544,10.644,0.217,0.186,0.403
+5413584,6.953,0.167,0.190,0.357
+4794240,12.201,0.148,0.261,0.408
+4733280,9.859,0.172,0.268,0.440
+4940544,8.147,0.140,0.219,0.359
+5413584,12.058,0.166,0.214,0.380
+4794240,8.290,0.147,0.196,0.343
+4733280,7.882,0.198,0.183,0.381
+4940544,8.232,0.185,0.185,0.370
+5413584,8.448,0.304,0.365,0.669
+4794240,8.924,0.114,0.190,0.303
+4733280,8.215,0.143,0.218,0.361
+4940544,9.381,0.142,0.244,0.386
+5413584,9.133,0.156,0.174,0.330
+4794240,8.840,0.215,0.184,0.399
+4733280,9.446,0.234,0.190,0.424
+4940544,14.001,0.344,0.287,0.631
+5413584,8.480,0.139,0.207,0.346
+4794240,9.160,0.270,0.507,0.776
+4733280,10.510,0.199,0.187,0.387

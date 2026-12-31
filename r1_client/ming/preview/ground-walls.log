@@ -1,0 +1,79 @@
+python -m unittest ming.test_paint ming.test_stream test_click_paths
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 15.467s
+
+OK
+[level] 92 terrain cells skipped by SlopeImpassable, 39240 triangles total
+
+python -m ming.check_layers --all
+428 layered crossings passed Counter({'cliff': 247, 'pass': 45, 'gallery': 41, 'junction': 40, 'wall': 36, 'stockade': 17, 'palace': 2}) failures 0
+
+python -m ming.verify --all
+467 mainland road nodes, 6 offshore locations Counter({'支道': 374, '驿路': 175})
+North bridge detour 74.7 vs 42 direct
+Old straight line cut by 19 steep cells. Overlap passed.
+473 Recast scenes passed 63.6 s
+spawn at (11632.0, 0.0, -26044.0)
+['京师', '朝阳门外', '八里庄', '通惠河西岸', '通州'] length 762.4 highest 11.0 patches 30 ticks 2422
+['通州', '通惠河西岸', '南堤纤道', '芦湾旧埠', '南堤纤道', '八里庄', '古槐坡', '古槐寺', '古槐坡', '朝阳门外', '京师'] length 968.6 highest 22.0 patches 36 ticks 3070
+京师 full patrol, two interior stairs, 19 patches passed
+Driver over and under: ['palace', 'wall', 'stockade', 'cliff', 'pass', 'gallery', 'junction']
+Driver traversal, streaming, read-only atlas passed
+
+python -m ming.audit_wild
+548 main routes, 5776 branches, 32163 legs, 1341343 samples
+Counter() []
+
+python -m ming.check_xifeng
+44 landmarks, main road zones Counter({'明军': 11})
+Town centres and walls passed ['喜峰口', '永平府', '滦州'] field crossings passed ['漆河堰廊', '喜峰券关', '鹰嘴栈', '三屯营门', '运石飞梁']
+Overlapping terrain, water and collision checks passed
+喜峰券关 明军 both approaches passed
+鹰嘴栈 明军 both approaches passed
+三屯营门 明军 both approaches passed
+运石飞梁 明军 both approaches passed
+漆河堰廊 明军 both approaches passed
+189 yard buildings passed
+207 markers, 17 new meshes, 44 yards passed
+石梯子渡 both banks and three loading centres passed
+spawn at (16323.1, 8.3, -27459.4)
+('喜峰口', '永平府') single-goal detour 114.35 direct 94.0
+spawn at (16843.4, 7.1, -26618.3)
+('喜峰口', '永平府') single-goal detour 130.35 direct 106.0
+spawn at (16905.9, 3.5, -26508.1)
+('喜峰口', '永平府') single-goal detour 115.94 direct 92.0
+spawn at (17635.7, 7.0, -25707.7)
+('永平府', '滦州') single-goal detour 118.62 direct 86.0
+spawn at (17416.8, 4.8, -25656.1)
+('永平府', '滦州') single-goal detour 110.37 direct 84.0
+
+python -m ming.check_wild --xifeng
+spawn at (16196.0, 0.0, -27526.0)
+('喜峰口', '永平府') 25 (16361.216797, 18.254366082031304, -27235.720703)
+('喜峰口', '永平府') 50 (16635.603516, 14.25339909642634, -27164.677734)
+('喜峰口', '永平府') 75 (16755.484375, 10.029263918335518, -26893.751953)
+('喜峰口', '永平府') 100 (17021.085938, 9.816406282422577, -26709.310547)
+('喜峰口', '永平府') 125 (17149.087891, 7.679750516448073, -26432.324219)
+('喜峰口', '永平府') 150 (17454.132812, 6.213643429989406, -26289.212891)
+('喜峰口', '永平府') 175 (17501.0, 0.0, -25945.0)
+('喜峰口', '永平府') 181 clicks 130 patches 3354.13 units 0.0 29.9 ['喜峰口', '喜峰关峡', '潘口崖道', '松亭峪', '栗花沟', '三屯营外', '滦阳川', '孤竹山北', '漆水东坡', '永平府']
+('永平府', '滦州') 25 (17414.867188, 1.5500000000000003, -25721.070312)
+('永平府', '滦州') 50 (17244.0, 0.0, -25568.0)
+('永平府', '滦州') 50 clicks 32 patches 835.86 units 0.0 6.5 ['永平府', '漆河湾', '石梯子渡', '滦州东甸', '滦州']
+
+python -m ming.capture 京师城外环道 京师东门外 京师南城内 京师东南角 京师登城阶 朝阳门 宁远南城内 京师 朝阳门外 沈阳 南京 宁远城门 喜峰券关近景 滦河桥心
+京师城外环道
+京师东门外
+京师南城内
+京师东南角
+京师登城阶
+朝阳门
+宁远南城内
+京师
+朝阳门外
+沈阳
+南京
+宁远城门
+喜峰券关近景
+滦河桥心
